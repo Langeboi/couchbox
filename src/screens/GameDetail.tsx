@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { AppState, DisplayMode, Game, GameSettings } from '../lib/types';
+import { useLayer } from '../lib/useLayer';
+import { sound } from '../lib/sound';
+import { api } from '../lib/api';
+import { Cover, Hint, Stars } from '../components/common';
+import { formatAgo, formatPlaytime } from '../lib/format';
+
+interface Props {
+  state: AppState;
+  game: Game;
+  onClose(): void;
+  onLaunch(g: Game): void;
+  onUpdate(g: Game): void;
+  toast(text: string, kind?: string): void;
+}
+
+// Emulators that can run each system, for the "Emulator" picker.
+const ALTERNATIVES: Record<string, string[]> = {
+  switch: ['ryujinx', 'eden', 'citron'],
+  ps1: ['duckstation', 'retroarch'],
+  psp: ['ppsspp', 'retroarch'],
+  nds: ['melonds', 'retroarch'],
+  gc: ['dolphin', 'retroarch'],
+  wii: ['dolphin', 'retroarch'],
+};
+
+const SCALES = [1, 2, 3, 4, 5, 6, 8];
+const scaleLabel = (s: number) => (s === 1 ? 'Native' : `${s}x (${[0, 480, 720, 1080, 1440, 1800, 2160, 0, 2880][s] || s * 480}p)`);
+
+type Row = { id: string; label: string; value?: string; hint?: string; cycle?: (dir: 1 | -1) => void; press?: () => void; disabled?: boolean };
+
+export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: Props) {
+  const sys = state.systems.find((s) => s.id === game.system);
+  const [modes, setModes] = useState<DisplayMode[]>([]);
+  const [focus, setFocus] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { api.displayModes().then(setModes).catch(() => setModes([])); }, []);
+
+  const s = game.settings;
+  const emuId = s.emulator || sys?.emulator || '';
+  const emu = state.emulators.find((e) => e.id === emuId);
+  const emuChoices = ALTERNATIVES[game.system] || [sys?.emulator || ''];
+
+  const save = async (patch: Partial<GameSettings>) => {
+    const g = await api.saveGameSettings(game.id, patch);
+    if (g) onUpdate(g);
+  };
+
+  const modeKey = (m?: DisplayMode | null) => (m ? `${m.width}x${m.height}@${m.hz}` : 'desktop');
+  const modeOptions = useMemo(() => [null, ...modes], [modes]);
+
+  const rows: Row[] = [
+    { id: 'play', label: state.running?.gameId === game.id ? 'Resume game' : 'Play', press: () => { sound.launch(); onLaunch(game); } },
+    {
+      id: 'emu', label: 'Emulator', value: (emu?.name || emuId) + (emu?.path ? '' : ' (not installed)'),
+      hint: emuChoices.length > 1 ? 'Left/right to change' : undefined,
+      cycle: emuChoices.length > 1 ? (d) => {
+        const i = emuChoices.indexOf(emuId);
+        save({ emulator: emuChoices[(i + d + emuChoices.length) % emuChoices.length] });
+      } : undefined,
+    },
+    {
+      id: 'scale', label: 'Internal resolution', value: emu?.supportsScale ? scaleLabel(s.scale || 1) : 'Set inside the emulator',
+      hint: emu?.supportsScale ? 'Rendering resolution inside the emulator' : emu?.notes || `${emu?.name || 'This emulator'} has no command line option for this`,
+      disabled: !emu?.supportsScale,
+      cycle: emu?.supportsScale ? (d) => {
+        const i = SCALES.indexOf(s.scale || 1);
+        save({ scale: SCALES[Math.max(0, Math.min(SCALES.length - 1, i + d))] });
+      } : undefined,
+    },
+    {
+      id: 'display', label: 'TV output mode', value: s.displayMode ? `${s.displayMode.width} × ${s.displayMode.height} @ ${s.displayMode.hz} Hz` : 'Desktop default',
+      hint: 'Switches the TV resolution while this game runs, then switches back',
+      cycle: modeOptions.length > 1 ? (d) => {
+        const i = modeOptions.findIndex((m) => modeKey(m) === modeKey(s.displayMode));
+        const n = modeOptions[(i + d + modeOptions.length) % modeOptions.length];
+        save({ displayMode: n });
+      } : undefined,
+    },
+    { id: 'fav', label: 'Favorite', value: s.favorite ? 'Yes' : 'No', cycle: () => save({ favorite: !s.favorite }), press: () => save({ favorite: !s.favorite }) },
+    {
+      id: 'refresh', label: 'Refresh game info', value: busy ? 'Loading…' : '', hint: 'Look the game up again on IGDB',
+      press: async () => {
+        if (!state.config.igdb.clientId) { toast('Add your IGDB keys in Settings first.', 'error'); return; }
+        setBusy(true);
+        try { const g = await api.fetchMetadata(game.id); if (g) onUpdate(g); toast(g?.meta?.found ? 'Game info updated' : 'No match found on IGDB'); }
+        catch (e) { toast(String((e as Error).message || e), 'error'); }
+        setBusy(false);
+      },
+    },
+  ];
+
+  useLayer((a) => {
+    if (a === 'back') { sound.back(); onClose(); return; }
+    if (a === 'up' && focus > 0) { sound.move(); setFocus(focus - 1); }
+    else if (a === 'down' && focus < rows.length - 1) { sound.move(); setFocus(focus + 1); }
+    else if ((a === 'left' || a === 'right') && rows[focus].cycle) { sound.move(); rows[focus].cycle!(a === 'right' ? 1 : -1); }
+    else if (a === 'confirm') { const r = rows[focus]; if (r.press) { sound.confirm(); r.press(); } else if (r.cycle) { sound.move(); r.cycle(1); } }
+    else if (a === 'menu') { /* swallow: power menu only from home */ }
+  });
+
+  const meta = game.meta;
+  return (
+    <div className="overlay detail">
+      <div className="detail-bg">{game.hero && <img src={game.hero} alt="" />}<div className="hero-fade" /></div>
+      <div className="detail-body">
+        <div className="detail-left">
+          <Cover game={game} system={sys} size="lg" />
+          <div className="stat-grid">
+            <div className="stat"><span className="stat-v">{formatPlaytime(game.playtime.seconds)}</span><span className="stat-l">Time played</span></div>
+            <div className="stat"><span className="stat-v">{formatAgo(game.playtime.lastPlayed)}</span><span className="stat-l">Last played</span></div>
+            <div className="stat"><span className="stat-v">{game.playtime.sessions}</span><span className="stat-l">Sessions</span></div>
+          </div>
+        </div>
+        <div className="detail-right">
+          <h1 className="title">{game.title}</h1>
+          <div className="meta-line">
+            <span className="pill" style={{ borderColor: sys?.color }}>{sys?.name}</span>
+            {meta?.year && <span>{meta.year}</span>}
+            {meta?.developer && <span>{meta.developer}</span>}
+            <Stars rating={meta?.rating} />
+            {meta?.ratingCount ? <span className="muted small">{meta.ratingCount} ratings</span> : null}
+          </div>
+          {meta?.genres?.length ? <div className="chips">{[...meta.genres, ...(meta.modes || [])].map((g) => <span key={g} className="chip">{g}</span>)}</div> : null}
+          <p className="desc long">{meta?.description || 'No description yet.'}</p>
+
+          <div className="settings-list">
+            {rows.map((r, i) => (
+              <div key={r.id} className={`setting ${i === focus ? 'focused' : ''} ${r.id === 'play' ? 'setting-play' : ''} ${r.disabled ? 'disabled' : ''}`}>
+                <span className="setting-label">{r.label}</span>
+                {r.value !== undefined && <span className="setting-value">{r.cycle && !r.disabled && r.id !== 'fav' ? <>‹ {r.value} ›</> : r.value}</span>}
+                {i === focus && r.hint && <span className="setting-hint">{r.hint}</span>}
+              </div>
+            ))}
+          </div>
+          <p className="muted small file">{game.file}</p>
+        </div>
+      </div>
+      <footer className="hints">
+        <Hint btn="a" label="Select" />
+        <Hint btn="b" label="Back" />
+      </footer>
+    </div>
+  );
+}

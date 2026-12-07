@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('couchbox', {
   saveGameSettings: (id, s) => ipcRenderer.invoke('game:settings', id, s),
   launch: (id) => ipcRenderer.invoke('game:launch', id),
   stopGame: () => ipcRenderer.invoke('game:stop'),
+  minimize: () => ipcRenderer.invoke('window:minimize'),
   displayModes: () => ipcRenderer.invoke('display:modes'),
   power: (action) => ipcRenderer.invoke('power', action),
   onPads: on('pads'),

@@ -1,0 +1,115 @@
+import { useEffect, useState } from 'react';
+import type { Game, SystemInfo, XPad } from '../lib/types';
+import { formatClock } from '../lib/format';
+import { getPads, onPadsChanged, padBrand, type PadSnapshot } from '../lib/input';
+
+export function Clock() {
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 10_000);
+    return () => clearInterval(t);
+  }, []);
+  return <span className="clock">{formatClock(now)}</span>;
+}
+
+export function usePads(): PadSnapshot[] {
+  const [pads, setPads] = useState(getPads());
+  useEffect(() => onPadsChanged(() => setPads([...getPads()])), []);
+  return pads;
+}
+
+export function Stars({ rating }: { rating?: number | null }) {
+  if (rating == null) return <span className="stars muted">No rating</span>;
+  const out = rating / 20;
+  return (
+    <span className="stars" title={`${rating}/100`}>
+      {[0, 1, 2, 3, 4].map((i) => {
+        const fill = Math.max(0, Math.min(1, out - i));
+        return (
+          <span key={i} className="star">
+            <span className="star-bg">★</span>
+            <span className="star-fg" style={{ width: `${fill * 100}%` }}>★</span>
+          </span>
+        );
+      })}
+      <span className="stars-num">{rating}</span>
+    </span>
+  );
+}
+
+export function Cover({ game, system, size = 'md' }: { game: Game; system?: SystemInfo; size?: 'md' | 'lg' }) {
+  const [broken, setBroken] = useState(false);
+  if (game.cover && !broken) {
+    return <img className={`cover cover-${size}`} src={game.cover} alt="" onError={() => setBroken(true)} draggable={false} />;
+  }
+  const color = system?.color || '#444';
+  return (
+    <div className={`cover cover-${size} cover-gen`} style={{ background: `linear-gradient(160deg, ${color} 0%, #1c1d21 85%)` }}>
+      <span className="cover-sys">{system?.name}</span>
+      <span className="cover-title">{game.title}</span>
+    </div>
+  );
+}
+
+export function ControllerGlyph({ brand, size = 28 }: { brand: string; size?: number }) {
+  const color = brand === 'playstation' ? '#6f8fdc' : brand === 'xbox' ? '#5fb85f' : brand === 'nintendo' ? '#e05a5a' : '#b8bcc6';
+  return (
+    <svg width={size} height={size * 0.7} viewBox="0 0 40 28" aria-hidden>
+      <path d="M10 3h20c5 0 8 4 9 10l1 7c.5 4-3 7-6 4l-5-5H11l-5 5c-3 3-6.5 0-6-4l1-7C2 7 5 3 10 3z" fill={color} opacity=".9" />
+      <circle cx="12" cy="11" r="3" fill="#1b1c20" />
+      <circle cx="29" cy="9" r="1.6" fill="#1b1c20" /><circle cx="32" cy="12" r="1.6" fill="#1b1c20" />
+      <circle cx="26" cy="12" r="1.6" fill="#1b1c20" /><circle cx="29" cy="15" r="1.6" fill="#1b1c20" />
+    </svg>
+  );
+}
+
+export function Battery({ level, battery }: { level: string; battery: string }) {
+  if (battery === 'wired') return <span className="battery wired" title="Wired">⏚</span>;
+  const n = level === 'full' ? 3 : level === 'medium' ? 2 : level === 'low' ? 1 : 0;
+  return (
+    <span className={`battery lvl-${n}`} title={`Battery ${level}`}>
+      <span className="cell" /><span className="cell" /><span className="cell" />
+    </span>
+  );
+}
+
+/** Status-bar controller icons: Gamepad API pads, with XInput battery where available. */
+export function PadStatus({ xpads }: { xpads: XPad[] }) {
+  const pads = usePads();
+  const xi = xpads.filter((p) => p.connected);
+  let xIdx = 0;
+  return (
+    <span className="pad-status">
+      {pads.length === 0 && <span className="muted small">No controller</span>}
+      {pads.map((p) => {
+        const brand = padBrand(p.id);
+        const x = brand === 'xbox' ? xi[xIdx++] : undefined;
+        return (
+          <span key={p.index} className="pad-chip">
+            <ControllerGlyph brand={brand} size={24} />
+            {x && <Battery level={x.level} battery={x.battery} />}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+const GLYPHS: Record<string, Record<string, string>> = {
+  playstation: { a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', menu: '≡' },
+  nintendo: { a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', menu: '+' },
+  xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', menu: '≡' },
+};
+
+/** Button prompt that matches the brand of the first connected controller. */
+export function Hint({ btn, label }: { btn: 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'menu'; label: string }) {
+  const pads = usePads();
+  const brand = pads[0] ? padBrand(pads[0].id) : 'xbox';
+  const g = (GLYPHS[brand] || GLYPHS.xbox)[btn];
+  return (
+    <span className="hint">
+      <span className={`btn-glyph btn-${btn}`}>{g}</span>
+      {label}
+    </span>
+  );
+}

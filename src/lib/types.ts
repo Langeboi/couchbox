@@ -1,0 +1,87 @@
+export interface GameMeta {
+  found: boolean;
+  title?: string;
+  description?: string;
+  rating?: number | null;
+  ratingCount?: number;
+  year?: number | null;
+  genres?: string[];
+  modes?: string[];
+  developer?: string | null;
+}
+
+export interface DisplayMode { width: number; height: number; hz: number }
+
+export interface GameSettings {
+  scale?: number;
+  displayMode?: DisplayMode | null;
+  extraArgs?: string;
+  emulator?: string;
+  favorite?: boolean;
+}
+
+export interface Game {
+  id: string;
+  system: string;
+  name: string;
+  title: string;
+  file: string;
+  meta: GameMeta | null;
+  cover: string | null;
+  hero: string | null;
+  playtime: { seconds: number; lastPlayed: number | null; sessions: number };
+  settings: GameSettings;
+}
+
+export interface SystemInfo { id: string; name: string; color: string; emulator: string; folder: string; installed: boolean }
+export interface EmulatorInfo { id: string; name: string; path: string | null; notes: string | null; supportsScale: boolean }
+export interface XPad { slot: number; connected: boolean; battery: string; level: string }
+
+export interface Config {
+  emulatorRoot: string;
+  romRoot: string;
+  emulators: Record<string, { path?: string; args?: string[] }>;
+  systems: Record<string, { folder?: string; emulator?: string; core?: string }>;
+  retroarchCores: string;
+  igdb: { clientId: string; clientSecret: string };
+  startOnLogin: boolean;
+  quitComboMs: number;
+  gameSettings: Record<string, GameSettings>;
+}
+
+export interface AppState {
+  config: Config;
+  systems: SystemInfo[];
+  emulators: EmulatorInfo[];
+  games: Game[];
+  running: { gameId: string; startedAt: number } | null;
+  pads: XPad[];
+  platform: string;
+  version: string;
+}
+
+type Off = () => void;
+
+export interface CouchboxApi {
+  state(): Promise<AppState>;
+  rescan(): Promise<AppState>;
+  fetchAllMetadata(force?: boolean): Promise<{ ok: boolean; error?: string; count?: number }>;
+  fetchMetadata(id: string): Promise<Game | null>;
+  saveConfig(patch: Partial<Config>): Promise<AppState>;
+  saveGameSettings(id: string, s: Partial<GameSettings>): Promise<Game | null>;
+  launch(id: string): Promise<{ ok: boolean; error?: string }>;
+  stopGame(): Promise<void>;
+  minimize(): Promise<void>;
+  displayModes(): Promise<DisplayMode[]>;
+  power(action: 'sleep' | 'restart' | 'shutdown' | 'desktop'): Promise<void>;
+  onPads(cb: (p: XPad[]) => void): Off;
+  onGuide(cb: (p: unknown) => void): Off;
+  onGameStarted(cb: (p: { gameId: string; startedAt: number }) => void): Off;
+  onGameEnded(cb: (p: { gameId: string; seconds: number; error: string | null; game: Game }) => void): Off;
+  onMetaProgress(cb: (p: { done: number; total: number; game: Game }) => void): Off;
+  onToast(cb: (p: { kind: string; text: string }) => void): Off;
+}
+
+declare global {
+  interface Window { couchbox?: CouchboxApi }
+}

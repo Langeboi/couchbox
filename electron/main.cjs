@@ -232,6 +232,7 @@ ipcMain.handle('game:launch', async (_e, id) => {
   }
 });
 ipcMain.handle('game:stop', () => launcher.stop());
+ipcMain.handle('window:minimize', () => win?.minimize());
 ipcMain.handle('display:modes', () => launcher.displayModes());
 
 ipcMain.handle('power', (_e, action) => {

@@ -1,0 +1,112 @@
+// Unified controller + keyboard input.
+// Gamepads are polled with the browser Gamepad API (standard mapping), which
+// covers Xbox, DualShock/DualSense, Switch Pro and most generic pads.
+
+export type Action = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'menu' | 'options' | 'prevTab' | 'nextTab';
+
+type Handler = (a: Action) => boolean | void;
+
+const layers: { id: number; handler: Handler }[] = [];
+let nextId = 1;
+const listeners = new Set<() => void>();
+
+/** Push an input layer. The newest layer receives input first. Returns a remover. */
+export function pushLayer(handler: Handler): () => void {
+  const id = nextId++;
+  layers.push({ id, handler });
+  return () => {
+    const i = layers.findIndex((l) => l.id === id);
+    if (i >= 0) layers.splice(i, 1);
+  };
+}
+
+function dispatch(a: Action) {
+  for (let i = layers.length - 1; i >= 0; i--) {
+    if (layers[i].handler(a) !== false) return;
+  }
+}
+
+// ---------- keyboard ----------
+const KEYS: Record<string, Action> = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  Enter: 'confirm', ' ': 'confirm', Escape: 'back', Backspace: 'back',
+  m: 'menu', o: 'options', q: 'prevTab', e: 'nextTab', PageUp: 'prevTab', PageDown: 'nextTab',
+};
+
+window.addEventListener('keydown', (ev) => {
+  const t = ev.target as HTMLElement;
+  const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+  if (typing && ev.key !== 'Escape' && ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+  const a = KEYS[ev.key];
+  if (!a) return;
+  ev.preventDefault();
+  if (typing && ev.key === 'Escape') t.blur();
+  dispatch(a);
+});
+
+// ---------- gamepads ----------
+const BUTTONS: [number, Action][] = [
+  [0, 'confirm'], [1, 'back'], [2, 'options'], [9, 'menu'], [8, 'options'],
+  [4, 'prevTab'], [5, 'nextTab'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right'],
+];
+const REPEAT_DELAY = 380;
+const REPEAT_RATE = 110;
+const held = new Map<string, number>(); // key -> next fire time
+
+export interface PadSnapshot { index: number; id: string; buttons: boolean[]; axes: number[]; timestamp: number }
+let snapshot: PadSnapshot[] = [];
+export const getPads = () => snapshot;
+export function onPadsChanged(cb: () => void) { listeners.add(cb); return () => listeners.delete(cb); }
+
+function press(key: string, a: Action, down: boolean, now: number, repeat: boolean) {
+  if (!down) { held.delete(key); return; }
+  const next = held.get(key);
+  if (next === undefined) { held.set(key, now + REPEAT_DELAY); dispatch(a); }
+  else if (repeat && now >= next) { held.set(key, now + REPEAT_RATE); dispatch(a); }
+}
+
+let lastSig = '';
+function poll() {
+  const now = performance.now();
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const snap: PadSnapshot[] = [];
+  for (const p of pads) {
+    if (!p) continue;
+    snap.push({ index: p.index, id: p.id, buttons: p.buttons.map((b) => b.pressed), axes: [...p.axes], timestamp: p.timestamp });
+    if (!document.hasFocus()) continue;
+    for (const [b, a] of BUTTONS) {
+      const dir = a === 'up' || a === 'down' || a === 'left' || a === 'right';
+      press(`${p.index}:b${b}`, a, !!p.buttons[b]?.pressed, now, dir);
+    }
+    const [x = 0, y = 0] = p.axes;
+    press(`${p.index}:sl`, 'left', x < -0.55, now, true);
+    press(`${p.index}:sr`, 'right', x > 0.55, now, true);
+    press(`${p.index}:su`, 'up', y < -0.55, now, true);
+    press(`${p.index}:sd`, 'down', y > 0.55, now, true);
+  }
+  snapshot = snap;
+  const sig = snap.map((s) => s.index + s.id + s.buttons.join() + s.axes.map((v) => v.toFixed(1)).join()).join('|');
+  if (sig !== lastSig) { lastSig = sig; listeners.forEach((l) => l()); }
+  requestAnimationFrame(poll);
+}
+requestAnimationFrame(poll);
+window.addEventListener('gamepadconnected', () => listeners.forEach((l) => l()));
+window.addEventListener('gamepaddisconnected', () => listeners.forEach((l) => l()));
+
+export type PadBrand = 'playstation' | 'xbox' | 'nintendo' | 'generic';
+export function padBrand(id: string): PadBrand {
+  const s = id.toLowerCase();
+  if (s.includes('054c') || /dualsense|dualshock|wireless controller/.test(s)) return 'playstation';
+  if (s.includes('045e') || s.includes('xbox') || s.includes('xinput')) return 'xbox';
+  if (s.includes('057e') || /pro controller|joy-con/.test(s)) return 'nintendo';
+  return 'generic';
+}
+
+export function padName(id: string): string {
+  const brand = padBrand(id);
+  const s = id.toLowerCase();
+  if (brand === 'playstation') return s.includes('0ce6') || s.includes('dualsense') ? 'DualSense' : s.includes('0df2') ? 'DualSense Edge' : 'DualShock 4';
+  if (brand === 'xbox') return s.includes('0b12') || s.includes('0b13') ? 'Xbox Series Controller' : 'Xbox Controller';
+  if (brand === 'nintendo') return 'Switch Pro Controller';
+  return id.replace(/\(.*?\)/g, '').trim() || 'Controller';
+}
