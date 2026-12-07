@@ -96,9 +96,13 @@ window.addEventListener('gamepaddisconnected', () => listeners.forEach((l) => l(
 export type PadBrand = 'playstation' | 'xbox' | 'nintendo' | 'generic';
 export function padBrand(id: string): PadBrand {
   const s = id.toLowerCase();
-  if (s.includes('054c') || /dualsense|dualshock|wireless controller/.test(s)) return 'playstation';
-  if (s.includes('045e') || s.includes('xbox') || s.includes('xinput')) return 'xbox';
-  if (s.includes('057e') || /pro controller|joy-con/.test(s)) return 'nintendo';
+  // Vendor ids first: Xbox pads also call themselves "Wireless Controller".
+  if (s.includes('054c')) return 'playstation';
+  if (s.includes('045e')) return 'xbox';
+  if (s.includes('057e')) return 'nintendo';
+  if (s.includes('xbox') || s.includes('xinput')) return 'xbox';
+  if (/dualsense|dualshock|wireless controller/.test(s)) return 'playstation';
+  if (/pro controller|joy-con/.test(s)) return 'nintendo';
   return 'generic';
 }
 
