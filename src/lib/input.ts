@@ -56,7 +56,7 @@ const held = new Map<string, number>(); // key -> next fire time
 export interface PadSnapshot { index: number; id: string; buttons: boolean[]; axes: number[]; timestamp: number }
 let snapshot: PadSnapshot[] = [];
 export const getPads = () => snapshot;
-export function onPadsChanged(cb: () => void) { listeners.add(cb); return () => listeners.delete(cb); }
+export function onPadsChanged(cb: () => void) { listeners.add(cb); return () => { listeners.delete(cb); }; }
 
 function press(key: string, a: Action, down: boolean, now: number, repeat: boolean) {
   if (!down) { held.delete(key); return; }

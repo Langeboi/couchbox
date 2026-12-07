@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppState, Game } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
 import { sound } from '../lib/sound';
-import { Clock, Cover, Hint, PadStatus, Stars } from '../components/common';
+import { Clock, Cover, Hint, NavIcon, PadStatus, Stars } from '../components/common';
 import { formatAgo, formatPlaytime } from '../lib/format';
 
 type Zone = 'tabs' | 'row' | 'actions';
@@ -140,7 +140,7 @@ export function Home({ state, active, onOpen, onLaunch, onToggleFavorite, onNav 
             const i = tabs.length + j;
             return (
               <span key={t.id} className={`icon-btn ${zone === 'tabs' && tabIdx === i ? 'focused' : ''}`} title={t.label}>
-                {t.id === 'controllers' ? '🎮' : t.id === 'settings' ? '⚙' : '⏻'}
+                <NavIcon id={t.id} />
               </span>
             );
           })}
@@ -184,7 +184,7 @@ export function Home({ state, active, onOpen, onLaunch, onToggleFavorite, onNav 
                   <span key={a.id} className={`btn ${a.id === 'play' ? 'btn-primary' : ''} ${zone === 'actions' && actionIdx === i ? 'focused' : ''}`}>{a.label}</span>
                 ))}
                 <span className="playstats">
-                  <span><b>{formatPlaytime(game.playtime.seconds)}</b> played</span>
+                  <span>{game.playtime.seconds ? <><b>{formatPlaytime(game.playtime.seconds)}</b> played</> : 'Not played yet'}</span>
                   <span className="muted">Last played {formatAgo(game.playtime.lastPlayed)}</span>
                 </span>
               </div>
