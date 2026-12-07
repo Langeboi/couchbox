@@ -1,0 +1,26 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+const on = (channel) => (cb) => {
+  const h = (_e, payload) => cb(payload);
+  ipcRenderer.on(channel, h);
+  return () => ipcRenderer.removeListener(channel, h);
+};
+
+contextBridge.exposeInMainWorld('couchbox', {
+  state: () => ipcRenderer.invoke('state'),
+  rescan: () => ipcRenderer.invoke('rescan'),
+  fetchAllMetadata: (force) => ipcRenderer.invoke('meta:fetchAll', force),
+  fetchMetadata: (id) => ipcRenderer.invoke('meta:fetch', id),
+  saveConfig: (patch) => ipcRenderer.invoke('config:save', patch),
+  saveGameSettings: (id, s) => ipcRenderer.invoke('game:settings', id, s),
+  launch: (id) => ipcRenderer.invoke('game:launch', id),
+  stopGame: () => ipcRenderer.invoke('game:stop'),
+  displayModes: () => ipcRenderer.invoke('display:modes'),
+  power: (action) => ipcRenderer.invoke('power', action),
+  onPads: on('pads'),
+  onGuide: on('guide'),
+  onGameStarted: on('game-started'),
+  onGameEnded: on('game-ended'),
+  onMetaProgress: on('meta-progress'),
+  onToast: on('toast'),
+});
