@@ -45,7 +45,7 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
 
 ## Booting straight into Couchbox
 
-**Recommended: start on sign-in.** The installed app registers itself to start when Windows signs in (toggle in Settings). Pair it with automatic sign-in so the PC goes straight from power-on to Couchbox:
+**Recommended: start on sign-in.** Turn on **Settings > Start Couchbox when Windows starts** (off by default so trying it on another PC does not change anything). Pair it with automatic sign-in so the PC goes straight from power-on to Couchbox:
 run `netplwiz`, untick *Users must enter a user name and password*, or on Windows 11 first turn off *Settings > Accounts > Sign-in options > For improved security, only allow Windows Hello sign-in*.
 
 **Advanced: replace the shell.** Couchbox becomes the shell for your user, with no desktop or taskbar behind it:

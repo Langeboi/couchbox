@@ -17,6 +17,7 @@
     "productName": "Couchbox",
     "files": [
       "dist/**",
+      "!dist/win-unpacked/**",
       "electron/**",
       "package.json"
     ],
@@ -35,6 +36,9 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
+    },
+    "directories": {
+      "output": "release"
     }
   },
   "dependencies": {
@@ -52,5 +56,6 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "wait-on": "^9.5.1"
-  }
+  },
+  "author": "Lange"
 }

@@ -37,7 +37,7 @@ const DEFAULT_CONFIG = {
   systems: {},
   retroarchCores: '',
   igdb: { clientId: '', clientSecret: '' },
-  startOnLogin: true,
+  startOnLogin: false,
   quitComboMs: 1500,
   // Per-game settings keyed by game id: { scale, displayMode, extraArgs, emulator, favorite }
   gameSettings: {},
