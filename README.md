@@ -75,15 +75,28 @@ Set **Settings > NAS folder** to a share such as `\\nas\games\couchbox` (or a ma
 
 Newest file wins, nothing is ever deleted, and the previous 5 versions of every overwritten file are kept in a `.versions` folder on each side. Several PCs can share the same NAS folder.
 
+## Seamless launching
+
+Every emulator is started with its full screen and no-menu flags, and Couchbox keeps its own loading screen above everything until the game's window is up and covers the screen (up to 25 seconds, for shader compiles). So the emulator's window, game list or menus are never seen. The same cover is shown while a game is saving and closing.
+
+One-time settings inside the emulators that help:
+
+- **PCSX2**: turn off *Settings > Interface > Confirm Shutdown*.
+- **DuckStation**: turn off *Settings > Interface > Confirm Power Off*.
+- **RPCS3**: turn on *Settings > GUI > Start games in fullscreen mode* (backup for the `--fullscreen` flag) and turn off *Show exit game confirmation*.
+- **Ryujinx / Eden / Citron**: turn off *Confirm before closing* / *Confirm exit* if your version has it.
+
+A confirmation prompt would sit behind Couchbox's closing screen; after 12 seconds Couchbox closes the emulator anyway, which skips its resume save.
+
 ## Per-emulator notes
 
 | System | Emulator | Launch | Internal resolution from Couchbox |
 | --- | --- | --- | --- |
-| GameCube / Wii | Dolphin | `-b -e` full screen | Yes (1x to 8x) |
+| GameCube / Wii | Dolphin | `-b -e`, full screen, no stop confirmation | Yes (1x to 8x) |
 | PS2 | PCSX2 | `-batch -nogui -fullscreen` | Set per game in PCSX2 |
-| PS1 | DuckStation | `-batch -fullscreen` | Set per game in DuckStation |
+| PS1 | DuckStation | `-batch -nogui -fullscreen` | Set per game in DuckStation |
 | PS3 | RPCS3 | `--no-gui --fullscreen` | Set per game in RPCS3 (custom config) |
-| PSP | PPSSPP | `--fullscreen` | In PPSSPP |
+| PSP | PPSSPP | `--fullscreen --pause-menu-exit` | In PPSSPP |
 | Wii U | Cemu | `-f -g` | Graphic packs in Cemu |
 | Switch | Ryujinx / Eden / Citron | full screen flag | In the emulator |
 | Retro systems | RetroArch | `-f -L core` | Core options |

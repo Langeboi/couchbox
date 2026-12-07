@@ -27,13 +27,34 @@ function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
+/**
+ * The cover keeps Couchbox on top while a game starts or closes, then steps aside.
+ * starting / resuming / closing: Couchbox shows a loading screen above everything.
+ * ready: the game is up, Couchbox hides behind it.
+ */
+let covering = false;
+function cover({ phase, gameId }) {
+  if (!win) return;
+  send('cover', { phase, gameId });
+  if (phase === 'ready') {
+    covering = false;
+    win.setAlwaysOnTop(false);
+    win.hide();
+  } else {
+    covering = true;
+    if (!win.isVisible()) win.show();
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.focus();
+  }
+}
+
 function bringToFront() {
   if (!win) return;
   if (win.isMinimized()) win.restore();
   win.show();
   win.setAlwaysOnTop(true, 'screen-saver');
   win.focus();
-  setTimeout(() => win && win.setAlwaysOnTop(false), 800);
+  setTimeout(() => { if (win && !covering) win.setAlwaysOnTop(false); }, 800);
 }
 
 // ---------- state ----------
@@ -134,11 +155,12 @@ async function syncNas() {
 /** Back+Start or Guide: suspend whatever is playing and show Couchbox. */
 async function goHome() {
   const act = launcher.active();
+  // Show Couchbox first so the game window shrinking away is never seen.
+  bringToFront();
   if (act) {
     if (config.data.quickResume === false) launcher.close(act.game.id);
     else await launcher.suspend(act.game.id);
   }
-  bringToFront();
   send('home', {});
 }
 
@@ -206,6 +228,7 @@ app.whenReady().then(() => {
     helpersDir,
     dataDir: dir,
     onChange: pushSessions,
+    onCover: cover,
     beforeLaunch: (emuId, exe) => {
       if (!managedSaves()) return '';
       if (emuId === 'retroarch') return saves.retroarchLines(profiles.activeId);
@@ -222,7 +245,7 @@ app.whenReady().then(() => {
       pd.data.playtime[game.id] = pt;
       pd.save();
       if (secs >= 10 || nasPending) setTimeout(syncNas, 3000);
-      if (!launcher.active()) bringToFront();
+      if (!launcher.active()) { covering = false; bringToFront(); send('cover', { phase: 'done', gameId: game.id }); }
       send('game-ended', { gameId: game.id, seconds: secs, error, game: gameView(game) });
     },
   });

@@ -102,7 +102,7 @@ function mockApi(): CouchboxApi {
     removeProfile: async (id) => { state.profiles = state.profiles.filter((p) => p.id !== id); return { ...state }; },
     switchProfile: async (id) => { state.activeProfile = id; return { ok: true, state: { ...state } }; },
     syncNas: async () => state.nas,
-    onPads: noop, onState: noop, onNas: noop, onSessions: noop, onHome: noop, onGuide: noop, onGameStarted: noop, onGameEnded: noop, onMetaProgress: noop, onToast: noop,
+    onPads: noop, onState: noop, onCover: noop, onNas: noop, onSessions: noop, onHome: noop, onGuide: noop, onGameStarted: noop, onGameEnded: noop, onMetaProgress: noop, onToast: noop,
   };
 }
 

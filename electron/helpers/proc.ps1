@@ -2,6 +2,8 @@
 #   proc.ps1 suspend <pid>          minimize the game's windows, then freeze the whole process tree
 #   proc.ps1 resume <pid>           unfreeze the tree and bring the game window to the front
 #   proc.ps1 close <pid> [seconds]  ask the game to close (WM_CLOSE) so emulators can save, then force it
+#   proc.ps1 waitgame <pid> [seconds]  wait until the game window is up and full screen
+#   proc.ps1 front <pid>            bring the game window to the front
 # Prints one JSON line: {"ok":true,...}
 param([string]$Cmd, [int]$ProcId, [int]$Timeout = 10)
 
@@ -24,6 +26,20 @@ public static class CbProc {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+  [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr hMon, ref MONITORINFO mi);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+
+  /** True when the window covers its whole monitor (borderless or exclusive full screen). */
+  public static bool IsFullscreen(IntPtr h) {
+    RECT r; if (!GetWindowRect(h, out r) || IsIconic(h)) return false;
+    var mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+    if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return false;
+    return r.Left <= mi.rcMonitor.Left && r.Top <= mi.rcMonitor.Top && r.Right >= mi.rcMonitor.Right && r.Bottom >= mi.rcMonitor.Bottom;
+  }
 
   public static List<IntPtr> Windows(HashSet<int> pids) {
     var list = new List<IntPtr>();
@@ -72,6 +88,26 @@ switch ($Cmd) {
     $wins = [CbProc]::Windows($tree)
     foreach ($h in $wins) { [CbProc]::Front($h) }
     @{ ok = $true; windows = $wins.Count } | ConvertTo-Json -Compress
+  }
+  'waitgame' {
+    # Couchbox keeps its loading screen on top until this returns, so the emulator's own UI is never seen.
+    $deadline = (Get-Date).AddSeconds($Timeout)
+    $firstSeen = $null; $stable = 0; $full = $false
+    while ((Get-Date) -lt $deadline) {
+      if (-not (Get-Process -Id $ProcId -ErrorAction SilentlyContinue)) { break }
+      $wins = [CbProc]::Windows((Get-Tree $ProcId))
+      if ($wins.Count -gt 0 -and -not $firstSeen) { $firstSeen = Get-Date }
+      if (@($wins | Where-Object { [CbProc]::IsFullscreen($_) }).Count -gt 0) { $stable++ } else { $stable = 0 }
+      if ($stable -ge 3) { $full = $true; break }
+      # Some games render in a window: accept any window after a grace period.
+      if ($firstSeen -and ((Get-Date) - $firstSeen).TotalSeconds -ge 12) { break }
+      Start-Sleep -Milliseconds 250
+    }
+    @{ ok = $true; fullscreen = $full } | ConvertTo-Json -Compress
+  }
+  'front' {
+    foreach ($h in [CbProc]::Windows($tree)) { [CbProc]::Front($h) }
+    @{ ok = $true } | ConvertTo-Json -Compress
   }
   'close' {
     # A suspended game can't process WM_CLOSE, so wake it first.

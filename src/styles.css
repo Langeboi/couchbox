@@ -228,6 +228,8 @@ code { background: var(--surface); padding: 0.1rem 0.4rem; border-radius: 0.3rem
 
 .elapsed { font-size: 3.4rem; font-weight: 200; margin: 0.5rem 0 1rem; font-variant-numeric: tabular-nums; }
 .launch-splash p { margin: 0; }
+.spinner { width: 2rem; height: 2rem; border-radius: 50%; border: 0.2rem solid var(--surface-2); border-top-color: var(--text); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .launch-splash { position: absolute; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6rem; font-size: 1.4rem; animation: fadein 0.3s var(--ease); }
 
 .toasts { position: absolute; z-index: 30; top: 1.6rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 0.6rem; align-items: center; }

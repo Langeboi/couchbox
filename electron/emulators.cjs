@@ -27,7 +27,8 @@ const EMULATORS = {
     id: 'dolphin',
     name: 'Dolphin',
     exe: ['Dolphin-x64\\Dolphin.exe', 'Dolphin Emulator\\Dolphin.exe'],
-    args: ['-b', '-C', 'Dolphin.Display.Fullscreen=True', '-e', '{rom}'],
+    // Batch mode, full screen, rendered in its own window, and no "are you sure?" on quit.
+    args: ['-b', '-C', 'Dolphin.Display.Fullscreen=True', '-C', 'Dolphin.Display.RenderToMain=False', '-C', 'Dolphin.Interface.ConfirmStop=False', '-e', '{rom}'],
     scaleArgs: ['-C', 'GFX.Settings.InternalResolution={scale}'],
   },
   pcsx2: {
@@ -41,7 +42,7 @@ const EMULATORS = {
     id: 'duckstation',
     name: 'DuckStation',
     exe: ['DuckStation\\duckstation-qt-x64-ReleaseLTCG.exe', 'DuckStation\\duckstation-qt.exe'],
-    args: ['-batch', '-fullscreen', '--', '{rom}'],
+    args: ['-batch', '-nogui', '-fullscreen', '--', '{rom}'],
     resumeArgs: ['-resume'],
     savesOnClose: true,
   },
@@ -55,7 +56,8 @@ const EMULATORS = {
     id: 'ppsspp',
     name: 'PPSSPP',
     exe: ['PPSSPP\\PPSSPPWindows64.exe'],
-    args: ['--fullscreen', '{rom}'],
+    // Exit PPSSPP when the game is quit instead of showing its menu.
+    args: ['--fullscreen', '--pause-menu-exit', '{rom}'],
   },
   cemu: {
     id: 'cemu',
@@ -103,7 +105,7 @@ const EMULATORS = {
     id: 'xenia',
     name: 'Xenia Canary',
     exe: ['xenia_canary\\xenia_canary.exe', 'Xenia\\xenia_canary.exe'],
-    args: ['--fullscreen', '{rom}'],
+    args: ['--fullscreen=true', '{rom}'],
   },
 };
 

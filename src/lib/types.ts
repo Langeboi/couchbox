@@ -98,6 +98,7 @@ export interface CouchboxApi {
   switchProfile(id: string, closeGames?: boolean): Promise<{ ok: boolean; needsClose?: number; state?: AppState }>;
   syncNas(): Promise<NasStatus>;
   onState(cb: (s: AppState) => void): Off;
+  onCover(cb: (c: { phase: 'starting' | 'resuming' | 'closing' | 'ready' | 'done'; gameId: string }) => void): Off;
   onNas(cb: (s: NasStatus) => void): Off;
   onPads(cb: (p: XPad[]) => void): Off;
   onSessions(cb: (s: Session[]) => void): Off;

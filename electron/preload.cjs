@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('couchbox', {
   switchProfile: (id, closeGames) => ipcRenderer.invoke('profiles:switch', id, closeGames),
   syncNas: () => ipcRenderer.invoke('nas:sync'),
   onState: on('state'),
+  onCover: on('cover'),
   onNas: on('nas'),
   onPads: on('pads'),
   onSessions: on('sessions'),

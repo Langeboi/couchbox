@@ -121,7 +121,8 @@ class Launcher {
   /**
    * @param {{ helpersDir:string, dataDir:string, onExit:Function, onChange:Function, beforeLaunch?:Function }} opts
    */
-  constructor({ helpersDir, dataDir, onExit, onChange, beforeLaunch }) {
+  constructor({ helpersDir, dataDir, onExit, onChange, beforeLaunch, onCover }) {
+    this.onCover = onCover || (() => {});
     this.beforeLaunch = beforeLaunch;
     this.displayScript = path.join(helpersDir, 'display.ps1');
     this.procScript = path.join(helpersDir, 'proc.ps1');
@@ -193,6 +194,16 @@ class Launcher {
     child.on('exit', () => finish(null));
     child.on('error', (e) => finish(e.message));
     this.onChange();
+    // Keep Couchbox's loading screen on top until the game is up and full screen,
+    // so the emulator's own window and menus are never seen.
+    this.onCover({ phase: 'starting', gameId: game.id });
+    (async () => {
+      if (this.win32) await runHelper(this.procScript, ['waitgame', child.pid, 25]);
+      else await new Promise((r) => setTimeout(r, 1500));
+      if (this.sessions.get(game.id) !== s) return; // exited while starting
+      this.onCover({ phase: 'ready', gameId: game.id });
+      if (this.win32) await runHelper(this.procScript, ['front', child.pid]);
+    })();
     return { gameId: game.id, startedAt: now, command: [cmd.exe, ...cmd.args] };
   }
 
@@ -219,8 +230,10 @@ class Launcher {
     s.state = 'running';
     s.activeSince = Date.now();
     s.suspendedAt = null;
+    this.onCover({ phase: 'resuming', gameId });
     if (this.win32) await runHelper(this.procScript, ['resume', s.child.pid]);
     else s.child.kill('SIGCONT');
+    this.onCover({ phase: 'ready', gameId });
     this.onChange();
     return { gameId, resumed: true };
   }
@@ -232,6 +245,7 @@ class Launcher {
     if (s.activeSince) { s.playedMs += Date.now() - s.activeSince; s.activeSince = null; }
     s.state = 'closing';
     this.onChange();
+    this.onCover({ phase: 'closing', gameId });
     if (this.win32) await runHelper(this.procScript, ['close', s.child.pid, 12]);
     else { s.child.kill('SIGCONT'); s.child.kill('SIGTERM'); }
   }
