@@ -44,7 +44,7 @@ export function Cover({ game, system, size = 'md' }: { game: Game; system?: Syst
   }
   const color = system?.color || '#444';
   return (
-    <div className={`cover cover-${size} cover-gen`} style={{ background: `linear-gradient(160deg, ${color} 0%, #1c1d21 85%)` }}>
+    <div className={`cover cover-${size} cover-gen`} style={{ background: `linear-gradient(165deg, color-mix(in srgb, ${color} 14%, #2a2c31) 0%, #1f2024 70%)`, boxShadow: `inset 0 3px 0 color-mix(in srgb, ${color} 55%, transparent)` }}>
       <span className="cover-sys">{system?.name}</span>
       <span className="cover-title">{game.title}</span>
     </div>

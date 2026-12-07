@@ -16,11 +16,13 @@ interface Props {
   value: string;
   onChange(v: string): void;
   onClose(): void;
-  resultCount: number;
+  resultCount?: number;
+  placeholder?: string;
+  doneLabel?: string;
 }
 
 /** Controller-friendly on-screen keyboard. A physical keyboard types straight into it too. */
-export function Keyboard({ value, onChange, onClose, resultCount }: Props) {
+export function Keyboard({ value, onChange, onClose, resultCount, placeholder = 'Search by title, system, genre…', doneLabel = 'Done' }: Props) {
   const [r, setR] = useState(1);
   const [c, setC] = useState(0);
   const val = useRef(value);
@@ -65,15 +67,15 @@ export function Keyboard({ value, onChange, onClose, resultCount }: Props) {
   return (
     <div className="osk">
       <div className="osk-field">
-        <span className="osk-icon">⌕</span>
-        <span className="osk-value">{value || <span className="muted">Search by title, system, genre…</span>}<span className="caret" /></span>
-        <span className="osk-count">{value ? `${resultCount} ${resultCount === 1 ? 'game' : 'games'}` : ''}</span>
+        {resultCount !== undefined && <span className="osk-icon">⌕</span>}
+        <span className="osk-value">{value || <span className="muted">{placeholder}</span>}<span className="caret" /></span>
+        <span className="osk-count">{value && resultCount !== undefined ? `${resultCount} ${resultCount === 1 ? 'game' : 'games'}` : ''}</span>
       </div>
       <div className="osk-keys">
         {ROWS.map((row, ri) => (
           <div key={ri} className={`osk-row ${ri === 4 ? 'osk-row-wide' : ''}`}>
             {row.map((k, ci) => (
-              <span key={k} className={`osk-key ${ri === r && ci === c ? 'focused' : ''} ${k === 'done' ? 'osk-done' : ''}`}>{WIDE[k] || k.toUpperCase()}</span>
+              <span key={k} className={`osk-key ${ri === r && ci === c ? 'focused' : ''} ${k === 'done' ? 'osk-done' : ''}`}>{k === 'done' ? doneLabel : WIDE[k] || k.toUpperCase()}</span>
             ))}
           </div>
         ))}

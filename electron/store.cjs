@@ -42,6 +42,13 @@ const DEFAULT_CONFIG = {
   // Quick Resume: keep up to this many games suspended in memory.
   quickResume: true,
   quickResumeSlots: 3,
+  // Profiles: keep each profile's saves apart (used once there are 2+ profiles or NAS sync is on).
+  separateSaves: true,
+  askProfileOnStart: true,
+  // Optional overrides for where an emulator keeps saves, keyed by emulator id: [paths]
+  saveDirs: {},
+  // Save sync with a NAS or any shared folder, e.g. \\nas\games\couchbox
+  nas: { enabled: false, path: '' },
   // Per-game settings keyed by game id: { scale, displayMode, extraArgs, emulator, favorite, resumeFromSave }
   gameSettings: {},
 };

@@ -4,6 +4,8 @@ import { useLayer } from '../lib/useLayer';
 import { sound } from '../lib/sound';
 import { Clock, Cover, Hint, NavIcon, PadStatus, Stars } from '../components/common';
 import { Keyboard } from '../components/Keyboard';
+import { Avatar } from '../components/Avatar';
+import { useCoverColor } from '../lib/color';
 import { formatAgo, formatElapsed, formatPlaytime } from '../lib/format';
 import { letterOf, searchGames, SORTS, sortGames, type SortKey } from '../lib/library';
 
@@ -18,7 +20,7 @@ interface Props {
   onLaunch(g: Game): void;
   onCloseGame(g: Game): void;
   onToggleFavorite(g: Game): void;
-  onNav(screen: 'controllers' | 'settings' | 'power'): void;
+  onNav(screen: 'controllers' | 'settings' | 'power' | 'profiles'): void;
 }
 
 const GRID_COLS = 7;
@@ -46,6 +48,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
     return t;
   }, [state.games, state.systems, state.sessions.length]);
   const navTabs: Tab[] = [
+    { id: 'profiles', label: 'Profiles', kind: 'nav' },
     { id: 'search', label: 'Search', kind: 'nav' },
     { id: 'controllers', label: 'Controllers', kind: 'nav' },
     { id: 'settings', label: 'Settings', kind: 'nav' },
@@ -132,7 +135,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
         const t = allTabs[tabIdx];
         if (t.id === 'search') return startSearch();
         sound.confirm();
-        if (t.kind === 'nav') onNav(t.id as 'controllers' | 'settings' | 'power');
+        if (t.kind === 'nav') onNav(t.id as 'controllers' | 'settings' | 'power' | 'profiles');
         else setZone('shelf');
       }
       return;
@@ -181,6 +184,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
 
   const sys = game ? sysById[game.system] : undefined;
   const meta = game?.meta;
+  const profile = state.profiles.find((p) => p.id === state.activeProfile);
   const shelfLabel = query ? `Results for “${query}”` : tabs.find((t) => t.id === shelf)?.label;
   const sortLabel = shelf === 'recent' ? 'Recently played first' : shelf === 'resume' ? 'Suspended games' : SORTS.find((s) => s.id === sort)?.label;
 
@@ -197,9 +201,14 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
           ))}
         </nav>
         <div className="status">
-          {navTabs.map((t, j) => (
+          {navTabs.map((t, j) => t.id === 'profiles' ? (
+            <span key={t.id} className={`profile-chip ${zone === 'tabs' && tabIdx === tabs.length + j ? 'focused' : ''}`}>
+              <Avatar profile={profile} size={2} /><span>{profile?.name}</span>
+            </span>
+          ) : (
             <span key={t.id} className={`icon-btn ${zone === 'tabs' && tabIdx === tabs.length + j ? 'focused' : ''}`} title={t.label}><NavIcon id={t.id} /></span>
           ))}
+          {state.config.nas.enabled && <NasIndicator state={state.nas.state} />}
           <PadStatus xpads={state.pads} />
           <Clock />
         </div>
@@ -271,6 +280,15 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
   );
 }
 
+function NasIndicator({ state }: { state: string }) {
+  const label = state === 'ok' ? 'Saves synced to NAS' : state === 'syncing' ? 'Syncing saves…' : state === 'offline' ? 'NAS not reachable' : 'NAS sync off';
+  return (
+    <span className={`nas-ind nas-${state}`} title={label}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3" y="4" width="18" height="7" rx="1.5" /><rect x="3" y="13" width="18" height="7" rx="1.5" /><path d="M7 7.5h.01M7 16.5h.01" /></svg>
+    </span>
+  );
+}
+
 function SessionLine({ s }: { s: Session }) {
   return (
     <div className={`session-line state-${s.state}`}>
@@ -281,12 +299,12 @@ function SessionLine({ s }: { s: Session }) {
   );
 }
 
+/** Dark grey, with only a faint glow taken from the selected game's cover. */
 function Backdrop({ game, color }: { game?: Game; color?: string }) {
-  const src = game?.hero || game?.cover;
+  const tint = useCoverColor(game?.cover, color || '#3a3d44');
   return (
-    <div className="hero" key={game?.id || 'none'}>
-      {src ? <img src={src} alt="" className={game?.hero ? '' : 'hero-blur'} /> : <div className="hero-gen" style={{ background: `radial-gradient(ellipse at 50% 35%, ${color || '#333'}66 0%, transparent 65%)` }} />}
-      <div className="hero-fade" />
+    <div className="hero">
+      <div className="hero-tint" style={{ background: `radial-gradient(ellipse 70% 55% at 50% 28%, ${tint} 0%, transparent 100%)` }} />
     </div>
   );
 }

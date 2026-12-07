@@ -7,7 +7,11 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
 - **Per-game settings**: emulator choice, internal render resolution (Dolphin today), TV output mode (switches the TV resolution / refresh rate while the game runs and back afterwards), favorites.
 - **Controllers**: connected pads with type (PlayStation / Xbox / Nintendo / generic), wired or wireless, battery level for XInput pads, and a live button tester.
 - **Time played**: tracked per game automatically, with last played and session count.
-- **Quit any game from the couch**: hold **Back + Start** (View + Menu, Share + Options) for 1.5 seconds.
+- **Box art first**: a 3D box art carousel or a box art grid, on a dark grey backdrop with a faint tint from the selected cover.
+- **Sort & search**: sort by name, recently played, most played, rating, year, recently added or system; search with an on-screen keyboard; A to Z jump with LT/RT.
+- **Quick Resume**: hold **Back + Start** (View + Menu, Create + Options) or press Guide to suspend the game in memory and go back to Couchbox. Up to 3 games stay suspended; pick one to continue instantly. RetroArch and DuckStation also save a resume state on close and continue from it next time, even after a reboot.
+- **Profiles**: "Who's playing?" at startup; each profile has its own playtime, favorites and saves.
+- **NAS sync**: saves and playtime for every profile are synced with a NAS folder, with old versions kept.
 - **Boots into Couchbox**: start on sign-in (default) or replace the Windows shell entirely.
 
 ## Controls
@@ -15,13 +19,15 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
 | Controller | Keyboard | Action |
 | --- | --- | --- |
 | D-pad / left stick | Arrow keys | Move |
-| A / ✕ | Enter | Play / select |
+| A / ✕ | Enter | Play / resume / select |
 | B / ○ | Esc | Back |
-| X / □ or View | O | Game info & settings |
+| X / □ | O | Game info & settings |
+| Y / △ | Y or Tab | Sort & view |
+| View / Create | / or just type | Search |
 | LB / RB | Q / E | Previous / next shelf |
+| LT / RT | Page Up / Down | A to Z jump (or page) |
 | Menu / Options | M | Power menu |
-| Hold Back + Start | | Quit the running game |
-| Guide / PS button | | Bring Couchbox to the front |
+| Hold Back + Start, or Guide | | Suspend the game and return to Couchbox |
 
 ## Setup on the TV PC
 
@@ -53,6 +59,21 @@ run `netplwiz`, untick *Users must enter a user name and password*, or on Window
 powershell -ExecutionPolicy Bypass -File scripts\enable-shell-mode.ps1 -Exe "$env:LOCALAPPDATA\Programs\Couchbox\Couchbox.exe"
 ```
 Undo with `scripts\disable-shell-mode.ps1`. In shell mode, "Exit to Windows desktop" only opens an Explorer window, so for a full desktop run the disable script and sign out. Ctrl+Alt+Del > Task Manager always works as an escape hatch.
+
+## Profiles and saves
+
+With more than one profile (or NAS sync on), Couchbox gives each profile its own saves. It moves each emulator's save folders (memory cards, save states, NAND saves) into `%APPDATA%\Couchbox\profiles\<profile>\saves\` and leaves a directory junction in the original place pointing at whoever is playing. Emulators don't notice anything. RetroArch gets its save folders per launch instead.
+
+- The first time a save folder is moved, a copy is kept in `%APPDATA%\Couchbox\save-backups\`.
+- Supported: Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Ryujinx, Eden, Citron, Azahar, Xenia, RetroArch. melonDS (saves next to the game) and xemu (saves in the HDD image) stay shared.
+- Portable installs are detected by their marker file. If an emulator keeps saves somewhere else, set `saveDirs.<emulator>` in `config.json` to a list of folders.
+- Turning "Separate saves" off puts the active profile's saves back as normal folders.
+
+## NAS sync
+
+Set **Settings > NAS folder** to a share such as `\\nas\games\couchbox` (or a mapped drive) and turn sync on. Couchbox syncs every profile's saves, playtime and favorites at startup, after each game, every 15 minutes, and before restart / shut down. It skips syncing while a game is running.
+
+Newest file wins, nothing is ever deleted, and the previous 5 versions of every overwritten file are kept in a `.versions` folder on each side. Several PCs can share the same NAS folder.
 
 ## Per-emulator notes
 

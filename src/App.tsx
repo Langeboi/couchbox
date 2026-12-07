@@ -7,9 +7,10 @@ import { Home } from './screens/Home';
 import { GameDetail } from './screens/GameDetail';
 import { Controllers } from './screens/Controllers';
 import { Settings } from './screens/Settings';
+import { Profiles } from './screens/Profiles';
 import { Cover, Hint } from './components/common';
 
-type Overlay = null | { kind: 'detail'; id: string } | { kind: 'controllers' } | { kind: 'settings' } | { kind: 'power' };
+type Overlay = null | { kind: 'detail'; id: string } | { kind: 'controllers' } | { kind: 'settings' } | { kind: 'power' } | { kind: 'profiles'; startup?: boolean };
 interface Toast { id: number; text: string; kind: string }
 
 export function App() {
@@ -25,8 +26,13 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    api.state().then(setState);
+    api.state().then((s) => {
+      setState(s);
+      if (s.config.askProfileOnStart && s.profiles.length > 1) setOverlay({ kind: 'profiles', startup: true });
+    });
     const offs = [
+      api.onState((s) => setState(s)),
+      api.onNas((nas) => setState((s) => (s ? { ...s, nas } : s))),
       api.onPads((pads) => setState((s) => (s ? { ...s, pads } : s))),
       api.onSessions((sessions) => setState((s) => (s ? { ...s, sessions } : s))),
       api.onHome(() => setOverlay(null)),
@@ -73,7 +79,8 @@ export function App() {
       />
       {detailGame && <GameDetail state={state} game={detailGame} onClose={() => setOverlay(null)} onLaunch={launch} onUpdate={updateGame} toast={toast} />}
       {overlay?.kind === 'controllers' && <Controllers state={state} onClose={() => setOverlay(null)} />}
-      {overlay?.kind === 'settings' && <Settings state={state} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
+      {overlay?.kind === 'settings' && <Settings state={state} onOpenProfiles={() => setOverlay({ kind: 'profiles' })} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
+      {overlay?.kind === 'profiles' && <Profiles state={state} startup={overlay.startup} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
       {overlay?.kind === 'power' && <PowerMenu suspended={state.sessions.length} onClose={() => setOverlay(null)} />}
       {launchingGame && <div className="launch-splash"><Cover game={launchingGame} system={state.systems.find((s) => s.id === launchingGame.system)} size="lg" /><p>Starting {launchingGame.title}…</p><p className="muted small">Hold Back + Start any time to return here. The game stays suspended in Quick Resume.</p></div>}
       <div className="toasts">{toasts.map((t) => <div key={t.id} className={`toast toast-${t.kind}`}>{t.text}</div>)}</div>

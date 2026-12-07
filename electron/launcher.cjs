@@ -55,14 +55,15 @@ function emulatorStatus(config) {
 }
 
 /** RetroArch reads these extra settings so it saves on close and reloads on launch. */
-function retroarchAutostateCfg(dataDir, load) {
-  const file = path.join(dataDir, load ? 'retroarch-resume.cfg' : 'retroarch-save-only.cfg');
-  const body = `savestate_auto_save = "true"\nsavestate_auto_load = "${load}"\n`;
+function retroarchAutostateCfg(dataDir, load, extra = '') {
+  const tag = extra ? require('crypto').createHash('sha1').update(extra).digest('hex').slice(0, 8) : 'shared';
+  const file = path.join(dataDir, `retroarch-${load ? 'resume' : 'save-only'}-${tag}.cfg`);
+  const body = `savestate_auto_save = "true"\nsavestate_auto_load = "${load}"\n${extra}`;
   if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== body) fs.writeFileSync(file, body);
   return file;
 }
 
-function buildCommand(config, game, dataDir) {
+function buildCommand(config, game, dataDir, beforeLaunch) {
   const sys = systemDef(config, game.system);
   const settings = config.gameSettings?.[game.id] || {};
   const emuId = settings.emulator || sys.emulator;
@@ -70,6 +71,7 @@ function buildCommand(config, game, dataDir) {
   if (!exe) throw new Error(`${EMULATORS[emuId]?.name || emuId} is not installed. Set its path in Settings.`);
   const def = emulatorDef(config, emuId);
   const resume = settings.resumeFromSave !== false && config.quickResume !== false;
+  const extraCfg = beforeLaunch ? beforeLaunch(emuId, exe) || '' : '';
 
   let core = '';
   if (emuId === 'retroarch') {
@@ -83,7 +85,7 @@ function buildCommand(config, game, dataDir) {
     core,
     romdir: path.dirname(game.file),
     scale: String(settings.scale || 1),
-    autostate: emuId === 'retroarch' ? retroarchAutostateCfg(dataDir, resume) : '',
+    autostate: emuId === 'retroarch' ? retroarchAutostateCfg(dataDir, resume, extraCfg) : '',
   };
   const fill = (a) => a.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
   // Drop "--flag {placeholder}" pairs whose placeholder is empty.
@@ -117,9 +119,10 @@ function runHelper(script, args) {
 
 class Launcher {
   /**
-   * @param {{ helpersDir:string, dataDir:string, onExit:Function, onChange:Function }} opts
+   * @param {{ helpersDir:string, dataDir:string, onExit:Function, onChange:Function, beforeLaunch?:Function }} opts
    */
-  constructor({ helpersDir, dataDir, onExit, onChange }) {
+  constructor({ helpersDir, dataDir, onExit, onChange, beforeLaunch }) {
+    this.beforeLaunch = beforeLaunch;
     this.displayScript = path.join(helpersDir, 'display.ps1');
     this.procScript = path.join(helpersDir, 'proc.ps1');
     this.dataDir = dataDir;
@@ -158,7 +161,7 @@ class Launcher {
   }
 
   /** Start a game, or resume it if it is already suspended. */
-  async launch(config, game) {
+  async launch(config, game, profileId = null) {
     const existing = this.sessions.get(game.id);
     if (existing) {
       if (existing.state === 'suspended') return this.resume(game.id);
@@ -172,19 +175,19 @@ class Launcher {
     const suspended = [...this.sessions.values()].filter((s) => s.state === 'suspended').sort((a, b) => a.suspendedAt - b.suspendedAt);
     while (suspended.length >= max) await this.close(suspended.shift().game.id);
 
-    const cmd = buildCommand(config, game, this.dataDir);
+    const cmd = buildCommand(config, game, this.dataDir, this.beforeLaunch);
     const mode = config.gameSettings?.[game.id]?.displayMode || null;
     if (mode) await this.setDisplay(mode);
     const child = spawn(cmd.exe, cmd.args, { cwd: cmd.cwd, detached: false, windowsHide: false, stdio: 'ignore' });
     const now = Date.now();
-    const s = { child, game, state: 'running', startedAt: now, playedMs: 0, activeSince: now, suspendedAt: null, displayMode: mode, emulator: cmd.emulator };
+    const s = { child, game, state: 'running', startedAt: now, playedMs: 0, activeSince: now, suspendedAt: null, displayMode: mode, emulator: cmd.emulator, profileId };
     this.sessions.set(game.id, s);
     const finish = async (error) => {
       if (this.sessions.get(game.id) !== s) return;
       this.sessions.delete(game.id);
       if (s.activeSince) s.playedMs += Date.now() - s.activeSince;
       if (s.displayMode && !this.active()) await this.setDisplay(null);
-      this.onExit({ game, playedMs: s.playedMs, startedAt: s.startedAt, endedAt: Date.now(), error });
+      this.onExit({ game, playedMs: s.playedMs, startedAt: s.startedAt, endedAt: Date.now(), error, profileId: s.profileId });
       this.onChange();
     };
     child.on('exit', () => finish(null));

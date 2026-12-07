@@ -6,6 +6,7 @@ import { api, isPreview } from '../lib/api';
 import { Hint } from '../components/common';
 
 interface Props {
+  onOpenProfiles(): void;
   state: AppState;
   onState(s: AppState): void;
   onClose(): void;
@@ -19,7 +20,7 @@ type Row =
   | { kind: 'action'; id: string; label: string; hint?: string; run(): Promise<void> | void }
   | { kind: 'info'; id: string; label: string; value: string; ok?: boolean };
 
-export function Settings({ state, onState, onClose, toast }: Props) {
+export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Props) {
   const [focus, setFocus] = useState(1);
   const [editing, setEditing] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
@@ -50,6 +51,22 @@ export function Settings({ state, onState, onClose, toast }: Props) {
         setProgress(null);
         if (r.ok) { onState(await api.state()); toast(`Updated ${r.count} games`); } else toast(r.error || 'Failed', 'error');
       },
+    },
+    { kind: 'header', label: 'Profiles & saves' },
+    { kind: 'action', id: 'profiles', label: 'Manage profiles', hint: `${state.profiles.length} ${state.profiles.length === 1 ? 'profile' : 'profiles'}`, run: () => onOpenProfiles() },
+    { kind: 'toggle', id: 'ask', label: 'Ask who’s playing at startup', value: cfg.askProfileOnStart !== false, save: (v) => saveCfg({ askProfileOnStart: v }) },
+    { kind: 'toggle', id: 'sep', label: 'Separate saves for each profile', value: cfg.separateSaves !== false, save: (v) => saveCfg({ separateSaves: v }) },
+    ...(state.saves || []).map((s): Row => ({
+      kind: 'info', id: 'save-' + s.id, label: s.name,
+      value: !s.supported ? (s.note || 'Shared between profiles') : s.dirs.every((d) => d.state === 'linked') ? 'Per profile ✓' : s.dirs.some((d) => d.state === 'error') ? 'Could not link, see log' : 'Links on next launch',
+    })),
+    { kind: 'header', label: 'NAS backup & sync' },
+    { kind: 'text', id: 'nasPath', label: 'NAS folder', value: cfg.nas.path, placeholder: '\\\\nas\\games\\couchbox  or  Z:\\couchbox', save: (v) => saveCfg({ nas: { ...cfg.nas, path: v.trim() } }) },
+    { kind: 'toggle', id: 'nasOn', label: 'Sync saves and playtime to the NAS', value: cfg.nas.enabled, save: (v) => saveCfg({ nas: { ...cfg.nas, enabled: v } }) },
+    {
+      kind: 'action', id: 'nasSync', label: 'Sync now',
+      hint: !cfg.nas.enabled ? 'Off' : state.nas.state === 'syncing' ? 'Syncing…' : state.nas.state === 'offline' ? `Not reachable: ${state.nas.error || ''}` : state.nas.lastSync ? `Last synced ${new Date(state.nas.lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Never synced',
+      run: async () => { const st = await api.syncNas(); toast(st.state === 'ok' ? `Synced: ${st.pushed} up, ${st.pulled} down` : st.error || 'Sync failed', st.state === 'ok' ? 'info' : 'error'); },
     },
     { kind: 'header', label: 'System' },
     { kind: 'toggle', id: 'qr', label: 'Quick Resume', value: cfg.quickResume !== false, hint: 'Keep suspended games in memory and continue saved games', save: (v) => saveCfg({ quickResume: v }) },

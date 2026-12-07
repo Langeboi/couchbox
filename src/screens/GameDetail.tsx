@@ -5,6 +5,7 @@ import { sound } from '../lib/sound';
 import { api } from '../lib/api';
 import { Cover, Hint, Stars } from '../components/common';
 import { formatAgo, formatPlaytime } from '../lib/format';
+import { useCoverColor } from '../lib/color';
 
 interface Props {
   state: AppState;
@@ -32,6 +33,7 @@ type Row = { id: string; label: string; value?: string; hint?: string; cycle?: (
 
 export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: Props) {
   const sys = state.systems.find((s) => s.id === game.system);
+  const tint = useCoverColor(game.cover, sys?.color || '#3a3d44');
   const [modes, setModes] = useState<DisplayMode[]>([]);
   const [focus, setFocus] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -111,7 +113,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
   const meta = game.meta;
   return (
     <div className="overlay detail">
-      <div className="detail-bg">{game.hero && <img src={game.hero} alt="" />}<div className="hero-fade" /></div>
+      <div className="detail-bg"><div className="hero-tint" style={{ background: `radial-gradient(ellipse 60% 60% at 15% 30%, ${tint} 0%, transparent 100%)` }} /></div>
       <div className="detail-body">
         <div className="detail-left">
           <Cover game={game} system={sys} size="lg" />

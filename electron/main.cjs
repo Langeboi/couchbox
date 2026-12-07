@@ -8,6 +8,9 @@ const { SYSTEMS } = require('./emulators.cjs');
 const { scanLibrary } = require('./scanner.cjs');
 const { Metadata } = require('./metadata.cjs');
 const { Launcher, emulatorStatus, systemDef } = require('./launcher.cjs');
+const { Profiles } = require('./profiles.cjs');
+const { SaveManager } = require('./saves.cjs');
+const { NasSync } = require('./nas.cjs');
 
 const isDev = !!process.env.COUCHBOX_DEV;
 const helpersDir = app.isPackaged ? path.join(process.resourcesPath, 'helpers') : path.join(__dirname, 'helpers');
@@ -17,7 +20,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 protocol.registerSchemesAsPrivileged([{ scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 let win = null;
-let config, library, metaCache, playtime, metadata, launcher, xinput = null;
+let config, library, metaCache, metadata, launcher, profiles, saves, nas, xinput = null;
 let lastPads = [];
 
 function send(channel, payload) {
@@ -37,7 +40,8 @@ function bringToFront() {
 
 function gameView(g) {
   const meta = metaCache.data[g.id] || null;
-  const pt = playtime.data[g.id] || { seconds: 0, lastPlayed: null, sessions: 0 };
+  const pd = profiles.current().data;
+  const pt = pd.playtime[g.id] || { seconds: 0, lastPlayed: null, sessions: 0 };
   return {
     ...g,
     title: meta?.found ? meta.title : g.name,
@@ -45,7 +49,7 @@ function gameView(g) {
     cover: meta?.cover ? `media://cache/${meta.cover}` : g.localArt ? `media://local/${encodeURIComponent(g.localArt)}` : null,
     hero: meta?.hero ? `media://cache/${meta.hero}` : null,
     playtime: pt,
-    settings: config.data.gameSettings[g.id] || {},
+    settings: { ...(config.data.gameSettings[g.id] || {}), favorite: pd.favorites.includes(g.id) },
   };
 }
 
@@ -68,6 +72,10 @@ function fullState() {
     emulators: emus,
     games: library.data.games.map(gameView),
     sessions: launcher.list(),
+    profiles: profiles.list(),
+    activeProfile: profiles.activeId,
+    nas: nas.status,
+    saves: managedSaves() ? saves.status(config.data, emus) : null,
     pads: lastPads,
     platform: process.platform,
     version: app.getVersion(),
@@ -95,6 +103,32 @@ async function fetchAllMetadata(force = false) {
     send('meta-progress', { done, total: todo.length, game: gameView(g) });
   }
   return { ok: true, count: done };
+}
+
+// ---------- profiles, saves, NAS ----------
+
+/** Per-profile save folders are used when there's more than one profile, or saves sync to a NAS. */
+function managedSaves() {
+  return config.data.separateSaves !== false && (profiles.list().length > 1 || !!config.data.nas?.enabled);
+}
+
+function linkSaves() {
+  if (!managedSaves()) return;
+  saves.linkAll(config.data, emulatorStatus(config.data), profiles.activeId);
+}
+
+let nasPending = false;
+/** Sync saves with the NAS, unless a game is being played right now (then later). */
+async function syncNas() {
+  if (!config.data.nas?.enabled) return nas.status;
+  if (launcher.active()) { nasPending = true; return nas.status; }
+  nasPending = false;
+  profiles.flush();
+  send('nas', { ...nas.status, state: 'syncing' });
+  const st = await nas.sync(config.data);
+  if (st.pulled) { profiles.reloadAll(); send('state', fullState()); }
+  send('nas', st);
+  return st;
 }
 
 /** Back+Start or Guide: suspend whatever is playing and show Couchbox. */
@@ -160,24 +194,34 @@ app.on('second-instance', bringToFront);
 app.whenReady().then(() => {
   const dir = app.getPath('userData');
   config = new JsonFile(dir, 'config.json', DEFAULT_CONFIG);
-  config.data = { ...structuredClone(DEFAULT_CONFIG), ...config.data, igdb: { ...DEFAULT_CONFIG.igdb, ...config.data.igdb } };
+  config.data = { ...structuredClone(DEFAULT_CONFIG), ...config.data, igdb: { ...DEFAULT_CONFIG.igdb, ...config.data.igdb }, nas: { ...DEFAULT_CONFIG.nas, ...config.data.nas } };
   library = new JsonFile(dir, 'library.json', { games: [], scannedAt: null });
   metaCache = new JsonFile(dir, 'metadata.json', {});
-  playtime = new JsonFile(dir, 'playtime.json', {});
+  profiles = new Profiles(dir);
+  saves = new SaveManager(dir, profiles);
+  nas = new NasSync(profiles.root);
   metadata = new Metadata(dir, metaCache);
 
   launcher = new Launcher({
     helpersDir,
     dataDir: dir,
     onChange: pushSessions,
-    onExit: ({ game, playedMs, endedAt, error }) => {
+    beforeLaunch: (emuId, exe) => {
+      if (!managedSaves()) return '';
+      if (emuId === 'retroarch') return saves.retroarchLines(profiles.activeId);
+      saves.link(config.data, emuId, exe, profiles.activeId);
+      return '';
+    },
+    onExit: ({ game, playedMs, endedAt, error, profileId }) => {
       const secs = Math.max(0, Math.round(playedMs / 1000));
-      const pt = playtime.data[game.id] || { seconds: 0, lastPlayed: null, sessions: 0 };
+      const pd = profiles.profileData(profileId || profiles.activeId);
+      const pt = pd.data.playtime[game.id] || { seconds: 0, lastPlayed: null, sessions: 0 };
       // Ignore launches that died instantly (bad path, crash on boot).
       if (secs >= 10) { pt.seconds += secs; pt.sessions += 1; }
       pt.lastPlayed = endedAt;
-      playtime.data[game.id] = pt;
-      playtime.save();
+      pd.data.playtime[game.id] = pt;
+      pd.save();
+      if (secs >= 10 || nasPending) setTimeout(syncNas, 3000);
       if (!launcher.active()) bringToFront();
       send('game-ended', { gameId: game.id, seconds: secs, error, game: gameView(game) });
     },
@@ -192,13 +236,20 @@ app.whenReady().then(() => {
       // Only serve art files that belong to a scanned game.
       if (!library.data.games.some((g) => g.localArt === file)) return new Response('forbidden', { status: 403 });
     } else return new Response('not found', { status: 404 });
-    return net.fetch(pathToFileURL(file).toString());
+    return net.fetch(pathToFileURL(file).toString()).then((res) => {
+      const headers = new Headers(res.headers);
+      headers.set('Access-Control-Allow-Origin', '*');
+      return new Response(res.body, { status: res.status, headers });
+    });
   });
 
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!config.data.startOnLogin });
   powerSaveBlocker.start('prevent-display-sleep');
 
   if (!library.data.scannedAt) rescan();
+  linkSaves();
+  syncNas();
+  setInterval(() => { if (config.data.nas?.enabled) syncNas(); }, 15 * 60 * 1000);
   createWindow();
   startXInput();
 });
@@ -206,7 +257,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   app.isQuitting = true;
   xinput?.kill();
-  for (const f of [config, library, metaCache, playtime]) f?.flush();
+  for (const f of [config, library, metaCache, profiles]) f?.flush();
 });
 app.on('window-all-closed', () => app.quit());
 
@@ -224,16 +275,28 @@ ipcMain.handle('meta:fetch', async (_e, id) => {
 });
 
 ipcMain.handle('config:save', (_e, patch) => {
+  const wasManaged = managedSaves();
   Object.assign(config.data, patch);
   config.save();
+  if (managedSaves()) linkSaves();
+  else if (wasManaged) saves.unlinkAll(config.data, emulatorStatus(config.data), profiles.activeId);
+  if (patch.nas) syncNas();
   if ('startOnLogin' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!patch.startOnLogin });
   return fullState();
 });
 
 ipcMain.handle('game:settings', (_e, id, settings) => {
-  const cur = config.data.gameSettings[id] || {};
-  config.data.gameSettings[id] = { ...cur, ...settings };
-  config.save();
+  const { favorite, ...rest } = settings;
+  if (favorite !== undefined) {
+    const pd = profiles.current();
+    pd.data.favorites = pd.data.favorites.filter((x) => x !== id);
+    if (favorite) pd.data.favorites.push(id);
+    pd.save();
+  }
+  if (Object.keys(rest).length) {
+    config.data.gameSettings[id] = { ...(config.data.gameSettings[id] || {}), ...rest };
+    config.save();
+  }
   const g = library.data.games.find((x) => x.id === id);
   return g ? gameView(g) : null;
 });
@@ -242,7 +305,7 @@ ipcMain.handle('game:launch', async (_e, id) => {
   const g = library.data.games.find((x) => x.id === id);
   if (!g) return { ok: false, error: 'Game not found. Try rescanning.' };
   try {
-    const r = await launcher.launch(config.data, g);
+    const r = await launcher.launch(config.data, g, profiles.activeId);
     send('game-started', r);
     return { ok: true, ...r };
   } catch (e) {
@@ -263,8 +326,8 @@ ipcMain.handle('power', (_e, action) => {
       break;
     case 'restart':
     case 'shutdown':
-      // Close suspended games properly first so emulators save their resume state.
-      launcher.closeAll().then(() => { if (win32) execFile('shutdown', [action === 'restart' ? '/r' : '/s', '/t', '0']); });
+      // Close suspended games properly first so emulators save their resume state, then back up to the NAS.
+      launcher.closeAll().then(() => syncNas()).then(() => { if (win32) execFile('shutdown', [action === 'restart' ? '/r' : '/s', '/t', '0']); });
       break;
     case 'desktop':
       // In shell mode Explorer isn't running yet, so start it before leaving.
@@ -276,3 +339,29 @@ ipcMain.handle('power', (_e, action) => {
       break;
   }
 });
+
+// ---------- profile IPC ----------
+
+ipcMain.handle('profiles:create', (_e, name) => {
+  const wasManaged = managedSaves();
+  const p = profiles.create(name);
+  if (!wasManaged) linkSaves(); // second profile: start keeping saves per profile
+  syncNas();
+  return { profile: p, state: fullState() };
+});
+ipcMain.handle('profiles:update', (_e, id, patch) => { profiles.update(id, patch); return fullState(); });
+ipcMain.handle('profiles:remove', (_e, id) => { profiles.remove(id); return fullState(); });
+ipcMain.handle('profiles:switch', async (_e, id, closeGames) => {
+  if (id === profiles.activeId) return { ok: true, state: fullState() };
+  if (launcher.list().length) {
+    if (!closeGames) return { ok: false, needsClose: launcher.list().length };
+    await launcher.closeAll();
+    await new Promise((r) => { const t = setInterval(() => { if (!launcher.list().length) { clearInterval(t); r(); } }, 250); setTimeout(() => { clearInterval(t); r(); }, 20000); });
+  }
+  profiles.flush();
+  profiles.setActive(id);
+  linkSaves();
+  syncNas();
+  return { ok: true, state: fullState() };
+});
+ipcMain.handle('nas:sync', () => syncNas());
