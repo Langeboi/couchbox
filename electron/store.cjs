@@ -39,7 +39,10 @@ const DEFAULT_CONFIG = {
   igdb: { clientId: '', clientSecret: '' },
   startOnLogin: false,
   quitComboMs: 1500,
-  // Per-game settings keyed by game id: { scale, displayMode, extraArgs, emulator, favorite }
+  // Quick Resume: keep up to this many games suspended in memory.
+  quickResume: true,
+  quickResumeSlots: 3,
+  // Per-game settings keyed by game id: { scale, displayMode, extraArgs, emulator, favorite, resumeFromSave }
   gameSettings: {},
 };
 

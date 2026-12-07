@@ -6,8 +6,12 @@
 //   {core}     full path to the RetroArch core DLL for the system
 //   {scale}    internal resolution multiplier picked for the game (1..8)
 //   {romdir}   folder containing the game file
+//
+// resumeArgs: extra arguments that load the game's "resume" save state, for
+// emulators that write one when they are closed normally. Used by Quick Resume
+// to continue where you left off even after the PC was turned off.
 
-/** @typedef {{ id:string, name:string, exe:string[], args:string[], scaleArgs?:string[], notes?:string }} EmulatorDef */
+/** @typedef {{ id:string, name:string, exe:string[], args:string[], scaleArgs?:string[], resumeArgs?:string[], savesOnClose?:boolean, notes?:string }} EmulatorDef */
 
 /** @type {Record<string, EmulatorDef>} */
 const EMULATORS = {
@@ -15,7 +19,8 @@ const EMULATORS = {
     id: 'retroarch',
     name: 'RetroArch',
     exe: ['RetroArch\\retroarch.exe', 'RetroArch-Win64\\retroarch.exe'],
-    args: ['-f', '-L', '{core}', '{rom}'],
+    args: ['-f', '--appendconfig', '{autostate}', '-L', '{core}', '{rom}'],
+    savesOnClose: true,
     notes: 'Internal resolution is a per-core option in RetroArch. Set it once from the Quick Menu.',
   },
   dolphin: {
@@ -37,6 +42,8 @@ const EMULATORS = {
     name: 'DuckStation',
     exe: ['DuckStation\\duckstation-qt-x64-ReleaseLTCG.exe', 'DuckStation\\duckstation-qt.exe'],
     args: ['-batch', '-fullscreen', '--', '{rom}'],
+    resumeArgs: ['-resume'],
+    savesOnClose: true,
   },
   rpcs3: {
     id: 'rpcs3',

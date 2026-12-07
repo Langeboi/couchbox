@@ -1,100 +1,154 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AppState, Game } from '../lib/types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { AppState, Game, Session } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
 import { sound } from '../lib/sound';
 import { Clock, Cover, Hint, NavIcon, PadStatus, Stars } from '../components/common';
-import { formatAgo, formatPlaytime } from '../lib/format';
+import { Keyboard } from '../components/Keyboard';
+import { formatAgo, formatElapsed, formatPlaytime } from '../lib/format';
+import { letterOf, searchGames, SORTS, sortGames, type SortKey } from '../lib/library';
 
-type Zone = 'tabs' | 'row' | 'actions';
-interface Tab { id: string; label: string; kind: 'filter' | 'system' | 'nav' }
+type Zone = 'tabs' | 'shelf' | 'actions';
+type View = 'carousel' | 'grid';
+interface Tab { id: string; label: string; kind: 'filter' | 'system' | 'nav'; count?: number }
 
 interface Props {
   state: AppState;
   active: boolean;
   onOpen(g: Game): void;
   onLaunch(g: Game): void;
+  onCloseGame(g: Game): void;
   onToggleFavorite(g: Game): void;
   onNav(screen: 'controllers' | 'settings' | 'power'): void;
 }
 
-export function Home({ state, active, onOpen, onLaunch, onToggleFavorite, onNav }: Props) {
+const GRID_COLS = 7;
+const pref = <T,>(k: string, d: T): T => { try { return (JSON.parse(localStorage.getItem('cb.' + k) || 'null') as T) ?? d; } catch { return d; } };
+const savePref = (k: string, v: unknown) => localStorage.setItem('cb.' + k, JSON.stringify(v));
+
+export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFavorite, onNav }: Props) {
   const sysById = useMemo(() => Object.fromEntries(state.systems.map((s) => [s.id, s])), [state.systems]);
+  const sessionById = useMemo(() => new Map<string, Session>(state.sessions.map((s) => [s.gameId, s])), [state.sessions]);
+
+  const [view, setView] = useState<View>(() => pref('view', 'carousel'));
+  const [sort, setSort] = useState<SortKey>(() => pref('sort', 'name'));
+  const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => savePref('view', view), [view]);
+  useEffect(() => savePref('sort', sort), [sort]);
 
   const tabs: Tab[] = useMemo(() => {
     const present = new Set(state.games.map((g) => g.system));
-    return [
-      { id: 'recent', label: 'Home', kind: 'filter' },
-      { id: 'all', label: 'All games', kind: 'filter' },
-      { id: 'favorites', label: 'Favorites', kind: 'filter' },
-      ...state.systems.filter((s) => present.has(s.id)).map((s) => ({ id: s.id, label: s.name, kind: 'system' as const })),
-    ];
-  }, [state.games, state.systems]);
+    const t: Tab[] = [];
+    if (state.sessions.length) t.push({ id: 'resume', label: 'Quick Resume', kind: 'filter', count: state.sessions.length });
+    t.push({ id: 'recent', label: 'Home', kind: 'filter' }, { id: 'all', label: 'All games', kind: 'filter', count: state.games.length }, { id: 'favorites', label: 'Favorites', kind: 'filter' });
+    for (const s of state.systems) if (present.has(s.id)) t.push({ id: s.id, label: s.name, kind: 'system' });
+    return t;
+  }, [state.games, state.systems, state.sessions.length]);
   const navTabs: Tab[] = [
+    { id: 'search', label: 'Search', kind: 'nav' },
     { id: 'controllers', label: 'Controllers', kind: 'nav' },
     { id: 'settings', label: 'Settings', kind: 'nav' },
     { id: 'power', label: 'Power', kind: 'nav' },
   ];
   const allTabs = [...tabs, ...navTabs];
 
+  const [shelf, setShelf] = useState('recent');
   const [tabIdx, setTabIdx] = useState(0);
-  const [selectedTab, setSelectedTab] = useState('recent');
-  const [zone, setZone] = useState<Zone>('row');
+  const [zone, setZone] = useState<Zone>('shelf');
   const [idx, setIdx] = useState(0);
   const [actionIdx, setActionIdx] = useState(0);
+  useEffect(() => { if (!tabs.some((t) => t.id === shelf)) setShelf('recent'); }, [tabs, shelf]);
 
   const games = useMemo(() => {
-    const g = state.games;
-    if (selectedTab === 'recent') {
-      const played = g.filter((x) => x.playtime.lastPlayed).sort((a, b) => (b.playtime.lastPlayed || 0) - (a.playtime.lastPlayed || 0));
-      const rest = g.filter((x) => !x.playtime.lastPlayed);
-      return [...played, ...rest].slice(0, 30);
-    }
-    if (selectedTab === 'all') return g;
-    if (selectedTab === 'favorites') return g.filter((x) => x.settings.favorite);
-    return g.filter((x) => x.system === selectedTab);
-  }, [state.games, selectedTab]);
+    let g = state.games;
+    if (query) g = searchGames(g, query, state.systems);
+    else if (shelf === 'resume') {
+      return [...state.sessions].sort((a, b) => (a.state === 'running' ? -1 : b.state === 'running' ? 1 : (b.suspendedAt || 0) - (a.suspendedAt || 0)))
+        .map((s) => state.games.find((x) => x.id === s.gameId)).filter(Boolean) as Game[];
+    } else if (shelf === 'recent') {
+      // Home: what you played lately, then everything else by name.
+      const played = sortGames(g.filter((x) => x.playtime.lastPlayed), 'recent', state.systems);
+      return [...played, ...sortGames(g.filter((x) => !x.playtime.lastPlayed), 'name', state.systems)].slice(0, 40);
+    } else if (shelf === 'favorites') g = g.filter((x) => x.settings.favorite);
+    else if (shelf !== 'all') g = g.filter((x) => x.system === shelf);
+    return sortGames(g, sort, state.systems);
+  }, [state.games, state.sessions, state.systems, shelf, sort, query]);
 
-  const game = games[Math.min(idx, games.length - 1)];
-  useEffect(() => { if (idx >= games.length) setIdx(Math.max(0, games.length - 1)); }, [games.length, idx]);
+  const clampIdx = Math.max(0, Math.min(idx, games.length - 1));
+  const game = games[clampIdx];
+  useEffect(() => { if (idx !== clampIdx) setIdx(clampIdx); }, [idx, clampIdx]);
 
+  const session = game ? sessionById.get(game.id) : undefined;
   const actions = game ? [
-    { id: 'play', label: state.running?.gameId === game.id ? 'Resume' : 'Play' },
-    { id: 'details', label: 'Game info & settings' },
-    { id: 'fav', label: game.settings.favorite ? '★ Favorite' : '☆ Add to favorites' },
+    { id: 'play', label: session ? (session.state === 'closing' ? 'Closing…' : 'Resume') : 'Play' },
+    ...(session ? [{ id: 'close', label: 'Close game' }] : []),
+    { id: 'details', label: 'Info & settings' },
+    { id: 'fav', label: game.settings.favorite ? '★ Favorite' : '☆ Favorite' },
   ] : [];
 
-  const selectTab = (i: number) => {
-    const t = allTabs[i];
-    setTabIdx(i);
-    if (t.kind !== 'nav') { setSelectedTab(t.id); setIdx(0); }
+  const switchShelf = (id: string) => { setShelf(id); setIdx(0); setQuery(''); };
+
+  const startSearch = useCallback(() => { sound.confirm(); setSearching(true); setZone('shelf'); setIdx(0); }, []);
+
+  const jump = (dir: 1 | -1) => {
+    if (!games.length) return;
+    if (sort === 'name' && shelf !== 'recent' && shelf !== 'resume') {
+      // A to Z: jump to the next / previous starting letter.
+      const cur = letterOf(games[clampIdx]);
+      let i = clampIdx;
+      if (dir > 0) { while (i < games.length - 1 && letterOf(games[i]) === cur) i++; }
+      else {
+        while (i > 0 && letterOf(games[i - 1]) === cur) i--;
+        if (i > 0) { i--; const l = letterOf(games[i]); while (i > 0 && letterOf(games[i - 1]) === l) i--; }
+      }
+      setIdx(i);
+    } else {
+      const step = view === 'grid' ? GRID_COLS * 3 : 8;
+      setIdx(Math.max(0, Math.min(games.length - 1, clampIdx + dir * step)));
+    }
+    sound.move();
   };
 
   useLayer((a) => {
+    if (a === 'search') return startSearch();
+    if (a === 'library') { sound.confirm(); setMenuOpen(true); return; }
+    if (a === 'menu') { sound.confirm(); onNav('power'); return; }
     if (a === 'prevTab' || a === 'nextTab') {
-      const cur = tabs.findIndex((t) => t.id === selectedTab);
+      const cur = tabs.findIndex((t) => t.id === shelf);
       const n = Math.max(0, Math.min(tabs.length - 1, cur + (a === 'nextTab' ? 1 : -1)));
-      if (n !== cur) { sound.move(); selectTab(n); }
+      if (n !== cur || query) { sound.move(); switchShelf(tabs[n].id); }
       return;
     }
-    if (a === 'menu') { sound.confirm(); onNav('power'); return; }
+    if (a === 'pageUp' || a === 'pageDown') return jump(a === 'pageDown' ? 1 : -1);
+    if (a === 'back' && query) { sound.back(); setQuery(''); setIdx(0); return; }
+
     if (zone === 'tabs') {
       if (a === 'left' || a === 'right') {
         const n = Math.max(0, Math.min(allTabs.length - 1, tabIdx + (a === 'right' ? 1 : -1)));
-        if (n !== tabIdx) { sound.move(); setTabIdx(n); if (allTabs[n].kind !== 'nav') { setSelectedTab(allTabs[n].id); setIdx(0); } }
-      } else if (a === 'down') { if (games.length) { sound.move(); setZone('row'); } }
+        if (n !== tabIdx) { sound.move(); setTabIdx(n); if (allTabs[n].kind !== 'nav') switchShelf(allTabs[n].id); }
+      } else if (a === 'down' || a === 'back') { if (games.length) { sound.move(); setZone('shelf'); } }
       else if (a === 'confirm') {
         const t = allTabs[tabIdx];
+        if (t.id === 'search') return startSearch();
         sound.confirm();
         if (t.kind === 'nav') onNav(t.id as 'controllers' | 'settings' | 'power');
-        else setZone('row');
+        else setZone('shelf');
       }
       return;
     }
-    if (zone === 'row') {
-      if (a === 'left' && idx > 0) { sound.move(); setIdx(idx - 1); }
-      else if (a === 'right' && idx < games.length - 1) { sound.move(); setIdx(idx + 1); }
-      else if (a === 'up') { sound.move(); setZone('tabs'); setTabIdx(tabs.findIndex((t) => t.id === selectedTab)); }
-      else if (a === 'down' && game) { sound.move(); setZone('actions'); setActionIdx(0); }
+    if (zone === 'shelf') {
+      const cols = view === 'grid' ? GRID_COLS : games.length;
+      if (a === 'left' && clampIdx > 0) { sound.move(); setIdx(clampIdx - 1); }
+      else if (a === 'right' && clampIdx < games.length - 1) { sound.move(); setIdx(clampIdx + 1); }
+      else if (a === 'up') {
+        if (view === 'grid' && clampIdx >= cols) { sound.move(); setIdx(clampIdx - cols); }
+        else { sound.move(); setZone('tabs'); setTabIdx(Math.max(0, tabs.findIndex((t) => t.id === shelf))); }
+      } else if (a === 'down') {
+        if (view === 'grid' && clampIdx + cols < games.length) { sound.move(); setIdx(clampIdx + cols); }
+        else if (view === 'grid' && Math.floor(clampIdx / cols) < Math.floor((games.length - 1) / cols)) { sound.move(); setIdx(games.length - 1); }
+        else if (game) { sound.move(); setZone('actions'); setActionIdx(0); }
+      }
       else if (a === 'confirm' && game) { sound.launch(); onLaunch(game); }
       else if (a === 'options' && game) { sound.confirm(); onOpen(game); }
       return;
@@ -102,103 +156,237 @@ export function Home({ state, active, onOpen, onLaunch, onToggleFavorite, onNav 
     if (zone === 'actions') {
       if (a === 'left' && actionIdx > 0) { sound.move(); setActionIdx(actionIdx - 1); }
       else if (a === 'right' && actionIdx < actions.length - 1) { sound.move(); setActionIdx(actionIdx + 1); }
-      else if (a === 'up' || a === 'back') { sound.move(); setZone('row'); }
+      else if (a === 'up' || a === 'back') { sound.move(); setZone('shelf'); }
       else if (a === 'confirm' && game) {
-        const act = actions[actionIdx].id;
+        const act = actions[Math.min(actionIdx, actions.length - 1)].id;
         if (act === 'play') { sound.launch(); onLaunch(game); }
+        else if (act === 'close') { sound.back(); onCloseGame(game); setActionIdx(0); }
         else if (act === 'details') { sound.confirm(); onOpen(game); }
         else { sound.confirm(); onToggleFavorite(game); }
       }
     }
-  }, active);
+  }, active && !searching && !menuOpen);
 
-  // Keep the selected tile in view.
-  const rowRef = useRef<HTMLDivElement>(null);
+  // Typing on a physical keyboard starts a search.
   useEffect(() => {
-    const el = rowRef.current?.children[idx] as HTMLElement | undefined;
-    el?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
-  }, [idx, selectedTab]);
+    if (!active || searching || menuOpen) return;
+    const h = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1 || !/[a-z0-9]/i.test(e.key) || 'moqey'.includes(e.key)) return;
+      e.preventDefault();
+      setSearching(true); setQuery(e.key.toLowerCase()); setIdx(0); setZone('shelf');
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [active, searching, menuOpen]);
 
   const sys = game ? sysById[game.system] : undefined;
   const meta = game?.meta;
+  const shelfLabel = query ? `Results for “${query}”` : tabs.find((t) => t.id === shelf)?.label;
+  const sortLabel = shelf === 'recent' ? 'Recently played first' : shelf === 'resume' ? 'Suspended games' : SORTS.find((s) => s.id === sort)?.label;
 
   return (
-    <div className="home">
-      <div className="hero" key={game?.id || 'none'}>
-        {game?.hero ? <img src={game.hero} alt="" /> : <div className="hero-gen" style={{ background: `radial-gradient(ellipse at 70% 20%, ${sys?.color || '#333'}55 0%, transparent 60%)` }} />}
-        <div className="hero-fade" />
-      </div>
+    <div className={`home view-${view} ${searching ? 'searching' : ''}`}>
+      <Backdrop game={game} color={sys?.color} />
 
       <header className="topbar">
         <nav className="tabs">
           {tabs.map((t, i) => (
-            <span key={t.id} className={`tab ${selectedTab === t.id ? 'selected' : ''} ${zone === 'tabs' && tabIdx === i ? 'focused' : ''}`}>{t.label}</span>
+            <span key={t.id} className={`tab ${shelf === t.id && !query ? 'selected' : ''} ${zone === 'tabs' && tabIdx === i ? 'focused' : ''} ${t.id === 'resume' ? 'tab-resume' : ''}`}>
+              {t.id === 'resume' && <span className="resume-dot" />}{t.label}
+            </span>
           ))}
         </nav>
         <div className="status">
-          {navTabs.map((t, j) => {
-            const i = tabs.length + j;
-            return (
-              <span key={t.id} className={`icon-btn ${zone === 'tabs' && tabIdx === i ? 'focused' : ''}`} title={t.label}>
-                <NavIcon id={t.id} />
-              </span>
-            );
-          })}
+          {navTabs.map((t, j) => (
+            <span key={t.id} className={`icon-btn ${zone === 'tabs' && tabIdx === tabs.length + j ? 'focused' : ''}`} title={t.label}><NavIcon id={t.id} /></span>
+          ))}
           <PadStatus xpads={state.pads} />
           <Clock />
         </div>
       </header>
 
+      <div className="subbar">
+        <span className="subbar-title">{shelfLabel}</span>
+        <span className="muted">{games.length} {games.length === 1 ? 'game' : 'games'}</span>
+        {!query && <span className="muted">· {sortLabel}</span>}
+        {game && sort === 'name' && shelf !== 'recent' && shelf !== 'resume' && <span className="letter-chip">{letterOf(game)}</span>}
+      </div>
+
       {games.length === 0 ? (
         <div className="empty">
-          <h2>{selectedTab === 'favorites' ? 'No favorites yet' : 'No games found'}</h2>
+          <h2>{query ? 'No matches' : shelf === 'favorites' ? 'No favorites yet' : 'No games found'}</h2>
           <p className="muted">
-            {selectedTab === 'favorites'
-              ? 'Open a game and add it to your favorites.'
+            {query ? 'Try fewer letters, or search by system or genre.'
+              : shelf === 'favorites' ? 'Open a game and add it to your favorites.'
               : <>Put games in <code>{state.config.romRoot}\&lt;system&gt;</code> (for example <code>ps2</code>, <code>gc</code>, <code>snes</code>), then rescan from Settings.</>}
           </p>
         </div>
+      ) : view === 'carousel' ? (
+        <Carousel games={games} idx={clampIdx} focused={zone === 'shelf'} sysById={sysById} sessions={sessionById} />
       ) : (
-        <>
-          <div className={`row ${zone === 'row' ? 'row-active' : ''}`} ref={rowRef}>
-            {games.map((g, i) => (
-              <div key={g.id} className={`tile ${i === idx ? 'selected' : ''} ${zone === 'row' && i === idx ? 'focused' : ''}`}>
-                <Cover game={g} system={sysById[g.system]} />
-                {state.running?.gameId === g.id && <span className="badge-running">Running</span>}
-              </div>
+        <Grid games={games} idx={clampIdx} focused={zone === 'shelf'} sysById={sysById} sessions={sessionById} />
+      )}
+
+      {game && (
+        <section className="info" key={game.id}>
+          <h1 className="title">{game.title}</h1>
+          <div className="meta-line">
+            <span className="pill" style={{ borderColor: sys?.color }}>{sys?.name}</span>
+            {meta?.year && <span>{meta.year}</span>}
+            {meta?.genres?.length ? <span>{meta.genres.slice(0, 2).join(' · ')}</span> : null}
+            <Stars rating={meta?.rating} />
+            <span className="muted">{game.playtime.seconds ? `${formatPlaytime(game.playtime.seconds)} played · ${formatAgo(game.playtime.lastPlayed)}` : 'Not played yet'}</span>
+          </div>
+          {session && <SessionLine s={session} />}
+          <p className="desc">{meta?.description || (meta?.found === false ? 'No description found for this game.' : 'Add IGDB keys in Settings to fetch descriptions, ratings and box art.')}</p>
+          <div className="actions">
+            {actions.map((a, i) => (
+              <span key={a.id} className={`btn ${a.id === 'play' ? 'btn-primary' : ''} ${a.id === 'close' ? 'btn-danger' : ''} ${zone === 'actions' && actionIdx === i ? 'focused' : ''}`}>{a.label}</span>
             ))}
           </div>
-
-          {game && (
-            <section className="info">
-              <h1 className="title">{game.title}</h1>
-              <div className="meta-line">
-                <span className="pill" style={{ borderColor: sys?.color }}>{sys?.name}</span>
-                {meta?.year && <span>{meta.year}</span>}
-                {meta?.genres?.length ? <span>{meta.genres.slice(0, 2).join(' · ')}</span> : null}
-                <Stars rating={meta?.rating} />
-              </div>
-              <p className="desc">{meta?.description || (meta?.found === false ? 'No description found for this game.' : 'Game info not loaded yet. Add IGDB keys in Settings to fetch descriptions, ratings and art.')}</p>
-              <div className="actions">
-                {actions.map((a, i) => (
-                  <span key={a.id} className={`btn ${a.id === 'play' ? 'btn-primary' : ''} ${zone === 'actions' && actionIdx === i ? 'focused' : ''}`}>{a.label}</span>
-                ))}
-                <span className="playstats">
-                  <span>{game.playtime.seconds ? <><b>{formatPlaytime(game.playtime.seconds)}</b> played</> : 'Not played yet'}</span>
-                  <span className="muted">Last played {formatAgo(game.playtime.lastPlayed)}</span>
-                </span>
-              </div>
-            </section>
-          )}
-        </>
+        </section>
       )}
 
       <footer className="hints">
-        <Hint btn="a" label={zone === 'tabs' ? 'Select' : 'Play'} />
+        <Hint btn="a" label={session ? 'Resume' : 'Play'} />
         <Hint btn="x" label="Info" />
-        <Hint btn="lb" label="" /><Hint btn="rb" label="Switch shelf" />
+        <Hint btn="y" label="Sort & view" />
+        <Hint btn="view" label="Search" />
+        <Hint btn="lt" label="" /><Hint btn="rt" label={sort === 'name' ? 'A–Z jump' : 'Page'} />
         <Hint btn="menu" label="Power" />
       </footer>
+
+      {searching && (
+        <Keyboard value={query} resultCount={games.length} onChange={(v) => { setQuery(v); setIdx(0); }} onClose={() => { setSearching(false); setZone('shelf'); }} />
+      )}
+      {menuOpen && (
+        <LibraryMenu
+          view={view} sort={sort}
+          onView={setView} onSort={(s) => { setSort(s); setIdx(0); }}
+          onSearch={() => { setMenuOpen(false); startSearch(); }}
+          onClose={() => setMenuOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function SessionLine({ s }: { s: Session }) {
+  return (
+    <div className={`session-line state-${s.state}`}>
+      <span className="session-dot" />
+      {s.state === 'running' ? 'Playing now' : s.state === 'closing' ? 'Saving and closing…' : `Suspended ${formatAgo(s.suspendedAt).toLowerCase()}`}
+      <span className="muted">· {formatElapsed(s.playedMs)} this session</span>
+    </div>
+  );
+}
+
+function Backdrop({ game, color }: { game?: Game; color?: string }) {
+  const src = game?.hero || game?.cover;
+  return (
+    <div className="hero" key={game?.id || 'none'}>
+      {src ? <img src={src} alt="" className={game?.hero ? '' : 'hero-blur'} /> : <div className="hero-gen" style={{ background: `radial-gradient(ellipse at 50% 35%, ${color || '#333'}66 0%, transparent 65%)` }} />}
+      <div className="hero-fade" />
+    </div>
+  );
+}
+
+interface ShelfProps { games: Game[]; idx: number; focused: boolean; sysById: Record<string, AppState['systems'][number]>; sessions: Map<string, Session> }
+
+function StatusBadge({ s }: { s?: Session }) {
+  if (!s) return null;
+  return <span className={`badge badge-${s.state}`}>{s.state === 'running' ? '▶ Playing' : s.state === 'closing' ? 'Closing' : '❚❚ Suspended'}</span>;
+}
+
+/** Box art front and centre: the selected cover is big, its neighbours fan out in 3D. */
+function Carousel({ games, idx, focused, sysById, sessions }: ShelfProps) {
+  const span = 6;
+  const from = Math.max(0, idx - span);
+  const to = Math.min(games.length, idx + span + 1);
+  return (
+    <div className={`carousel ${focused ? 'is-focused' : ''}`}>
+      {games.slice(from, to).map((g, j) => {
+        const i = from + j;
+        const d = i - idx;
+        const ad = Math.abs(d);
+        const sign = Math.sign(d);
+        const x = d === 0 ? 0 : sign * (15.5 + (ad - 1) * 7);
+        const style = {
+          transform: `translateX(${x}rem) translateZ(${d === 0 ? 0 : -9 - ad * 0.5}rem) rotateY(${d === 0 ? 0 : -sign * 42}deg)`,
+          zIndex: 100 - ad,
+          opacity: ad > 5 ? 0 : 1 - Math.max(0, ad - 3) * 0.3,
+        };
+        return (
+          <div key={g.id} className={`cf-item ${d === 0 ? 'center' : ''}`} style={style}>
+            <Cover game={g} system={sysById[g.system]} size="lg" />
+            <StatusBadge s={sessions.get(g.id)} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Grid({ games, idx, focused, sysById, sessions }: ShelfProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current?.children[idx] as HTMLElement | undefined;
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [idx]);
+  return (
+    <div className="grid-wrap">
+      <div className="grid" ref={ref} style={{ gridTemplateColumns: `repeat(${GRID_COLS}, 1fr)` }}>
+        {games.map((g, i) => (
+          <div key={g.id} className={`grid-item ${i === idx ? 'selected' : ''} ${focused && i === idx ? 'focused' : ''}`}>
+            <Cover game={g} system={sysById[g.system]} />
+            <StatusBadge s={sessions.get(g.id)} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LibraryMenu({ view, sort, onView, onSort, onSearch, onClose }: {
+  view: View; sort: SortKey; onView(v: View): void; onSort(s: SortKey): void; onSearch(): void; onClose(): void;
+}) {
+  const rows = [
+    { id: 'search', label: 'Search…' },
+    { id: 'view-carousel', label: 'Box art carousel' },
+    { id: 'view-grid', label: 'Box art grid' },
+    ...SORTS.map((s) => ({ id: 'sort-' + s.id, label: s.label })),
+  ];
+  const [i, setI] = useState(() => Math.max(0, rows.findIndex((r) => r.id === 'sort-' + sort)));
+  useLayer((a) => {
+    if (a === 'back' || a === 'library') { sound.back(); onClose(); }
+    else if (a === 'up' && i > 0) { sound.move(); setI(i - 1); }
+    else if (a === 'down' && i < rows.length - 1) { sound.move(); setI(i + 1); }
+    else if (a === 'confirm') {
+      sound.confirm();
+      const id = rows[i].id;
+      if (id === 'search') onSearch();
+      else if (id.startsWith('view-')) onView(id.slice(5) as View);
+      else onSort(id.slice(5) as SortKey);
+    }
+  });
+  return (
+    <div className="side-panel-wrap">
+      <aside className="side-panel">
+        <h2>Library</h2>
+        {rows.map((r, n) => {
+          const checked = r.id === 'view-' + view || r.id === 'sort-' + sort;
+          return (
+            <div key={r.id}>
+              {r.id === 'view-carousel' && <h3 className="section">View</h3>}
+              {r.id === 'sort-name' && <h3 className="section">Sort by</h3>}
+              <div className={`menu-item ${n === i ? 'focused' : ''}`}>
+                <span>{r.label}</span>{checked && <span className="check">✓</span>}
+              </div>
+            </div>
+          );
+        })}
+        <div className="hints inline"><Hint btn="a" label="Select" /><Hint btn="b" label="Close" /></div>
+      </aside>
     </div>
   );
 }

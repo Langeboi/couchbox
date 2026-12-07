@@ -67,7 +67,7 @@ function fullState() {
     systems,
     emulators: emus,
     games: library.data.games.map(gameView),
-    running: launcher.current ? { gameId: launcher.current.game.id, startedAt: launcher.current.startedAt } : null,
+    sessions: launcher.list(),
     pads: lastPads,
     platform: process.platform,
     version: app.getVersion(),
@@ -75,7 +75,9 @@ function fullState() {
 }
 
 function rescan() {
-  library.data.games = scanLibrary(config.data);
+  const prev = new Map(library.data.games.map((g) => [g.id, g.addedAt]));
+  const first = !library.data.scannedAt;
+  library.data.games = scanLibrary(config.data).map((g) => ({ ...g, addedAt: prev.get(g.id) || (first ? 0 : Date.now()) }));
   library.data.scannedAt = Date.now();
   library.save();
   return fullState();
@@ -95,6 +97,21 @@ async function fetchAllMetadata(force = false) {
   return { ok: true, count: done };
 }
 
+/** Back+Start or Guide: suspend whatever is playing and show Couchbox. */
+async function goHome() {
+  const act = launcher.active();
+  if (act) {
+    if (config.data.quickResume === false) launcher.close(act.game.id);
+    else await launcher.suspend(act.game.id);
+  }
+  bringToFront();
+  send('home', {});
+}
+
+function pushSessions() {
+  send('sessions', launcher.list());
+}
+
 // ---------- XInput helper (battery, guide button, quit combo) ----------
 
 function startXInput() {
@@ -112,8 +129,7 @@ function startXInput() {
       let msg;
       try { msg = JSON.parse(line); } catch { continue; }
       if (msg.type === 'pads') { lastPads = msg.pads; send('pads', lastPads); }
-      else if (msg.type === 'combo' && msg.name === 'quit' && launcher.current) { launcher.stop(); }
-      else if (msg.type === 'guide') { if (!launcher.current) bringToFront(); send('guide', msg); }
+      else if (msg.type === 'combo' || msg.type === 'guide') goHome();
     }
   });
   xinput.on('exit', () => { xinput = null; setTimeout(() => { if (!app.isQuitting) startXInput(); }, 5000); });
@@ -152,15 +168,17 @@ app.whenReady().then(() => {
 
   launcher = new Launcher({
     helpersDir,
-    onExit: ({ game, startedAt, endedAt, error }) => {
-      const secs = Math.max(0, Math.round((endedAt - startedAt) / 1000));
+    dataDir: dir,
+    onChange: pushSessions,
+    onExit: ({ game, playedMs, endedAt, error }) => {
+      const secs = Math.max(0, Math.round(playedMs / 1000));
       const pt = playtime.data[game.id] || { seconds: 0, lastPlayed: null, sessions: 0 };
       // Ignore launches that died instantly (bad path, crash on boot).
       if (secs >= 10) { pt.seconds += secs; pt.sessions += 1; }
       pt.lastPlayed = endedAt;
       playtime.data[game.id] = pt;
       playtime.save();
-      bringToFront();
+      if (!launcher.active()) bringToFront();
       send('game-ended', { gameId: game.id, seconds: secs, error, game: gameView(game) });
     },
   });
@@ -231,7 +249,9 @@ ipcMain.handle('game:launch', async (_e, id) => {
     return { ok: false, error: e.message };
   }
 });
-ipcMain.handle('game:stop', () => launcher.stop());
+ipcMain.handle('game:suspend', (_e, id) => launcher.suspend(id));
+ipcMain.handle('game:resume', (_e, id) => launcher.resume(id));
+ipcMain.handle('game:close', (_e, id) => launcher.close(id));
 ipcMain.handle('window:minimize', () => win?.minimize());
 ipcMain.handle('display:modes', () => launcher.displayModes());
 
@@ -242,10 +262,9 @@ ipcMain.handle('power', (_e, action) => {
       if (win32) execFile('rundll32.exe', ['powrprof.dll,SetSuspendState', '0,1,0']);
       break;
     case 'restart':
-      if (win32) execFile('shutdown', ['/r', '/t', '0']);
-      break;
     case 'shutdown':
-      if (win32) execFile('shutdown', ['/s', '/t', '0']);
+      // Close suspended games properly first so emulators save their resume state.
+      launcher.closeAll().then(() => { if (win32) execFile('shutdown', [action === 'restart' ? '/r' : '/s', '/t', '0']); });
       break;
     case 'desktop':
       // In shell mode Explorer isn't running yet, so start it before leaving.

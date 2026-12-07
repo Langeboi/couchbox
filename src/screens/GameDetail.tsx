@@ -52,7 +52,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
   const modeOptions = useMemo(() => [null, ...modes], [modes]);
 
   const rows: Row[] = [
-    { id: 'play', label: state.running?.gameId === game.id ? 'Resume game' : 'Play', press: () => { sound.launch(); onLaunch(game); } },
+    { id: 'play', label: state.sessions.some((x) => x.gameId === game.id) ? 'Resume game' : 'Play', press: () => { sound.launch(); onLaunch(game); } },
     {
       id: 'emu', label: 'Emulator', value: (emu?.name || emuId) + (emu?.path ? '' : ' (not installed)'),
       hint: emuChoices.length > 1 ? 'Left/right to change' : undefined,
@@ -78,6 +78,13 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
         const n = modeOptions[(i + d + modeOptions.length) % modeOptions.length];
         save({ displayMode: n });
       } : undefined,
+    },
+    {
+      id: 'resume', label: 'Continue where I left off', value: emu?.savesOnClose ? (s.resumeFromSave === false ? 'Off' : 'On') : 'Not supported',
+      hint: emu?.savesOnClose ? `${emu.name} saves a resume state when the game is closed and loads it next time, even after a restart` : 'Quick Resume still keeps this game in memory while the PC is on',
+      disabled: !emu?.savesOnClose,
+      cycle: emu?.savesOnClose ? () => save({ resumeFromSave: s.resumeFromSave === false }) : undefined,
+      press: emu?.savesOnClose ? () => save({ resumeFromSave: s.resumeFromSave === false }) : undefined,
     },
     { id: 'fav', label: 'Favorite', value: s.favorite ? 'Yes' : 'No', cycle: () => save({ favorite: !s.favorite }), press: () => save({ favorite: !s.favorite }) },
     {
@@ -130,7 +137,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
             {rows.map((r, i) => (
               <div key={r.id} className={`setting ${i === focus ? 'focused' : ''} ${r.id === 'play' ? 'setting-play' : ''} ${r.disabled ? 'disabled' : ''}`}>
                 <span className="setting-label">{r.label}</span>
-                {r.value !== undefined && <span className="setting-value">{r.cycle && !r.disabled && r.id !== 'fav' ? <>‹ {r.value} ›</> : r.value}</span>}
+                {r.value !== undefined && <span className="setting-value">{r.cycle && !r.disabled && r.id !== 'fav' && r.id !== 'resume' ? <>‹ {r.value} ›</> : r.value}</span>}
                 {i === focus && r.hint && <span className="setting-hint">{r.hint}</span>}
               </div>
             ))}

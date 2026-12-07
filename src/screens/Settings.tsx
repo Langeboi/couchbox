@@ -52,6 +52,8 @@ export function Settings({ state, onState, onClose, toast }: Props) {
       },
     },
     { kind: 'header', label: 'System' },
+    { kind: 'toggle', id: 'qr', label: 'Quick Resume', value: cfg.quickResume !== false, hint: 'Keep suspended games in memory and continue saved games', save: (v) => saveCfg({ quickResume: v }) },
+    { kind: 'action', id: 'qrslots', label: 'Games kept in Quick Resume', hint: `${cfg.quickResumeSlots || 3} (press to change)`, run: () => saveCfg({ quickResumeSlots: ((cfg.quickResumeSlots || 3) % 6) + 1 }) },
     { kind: 'toggle', id: 'login', label: 'Start Couchbox when Windows starts', value: cfg.startOnLogin, save: (v) => saveCfg({ startOnLogin: v }) },
     { kind: 'header', label: 'Emulators' },
     ...state.emulators.map((e): Row => ({

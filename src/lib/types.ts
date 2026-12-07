@@ -18,6 +18,7 @@ export interface GameSettings {
   extraArgs?: string;
   emulator?: string;
   favorite?: boolean;
+  resumeFromSave?: boolean;
 }
 
 export interface Game {
@@ -26,6 +27,7 @@ export interface Game {
   name: string;
   title: string;
   file: string;
+  addedAt?: number;
   meta: GameMeta | null;
   cover: string | null;
   hero: string | null;
@@ -34,8 +36,10 @@ export interface Game {
 }
 
 export interface SystemInfo { id: string; name: string; color: string; emulator: string; folder: string; installed: boolean }
-export interface EmulatorInfo { id: string; name: string; path: string | null; notes: string | null; supportsScale: boolean }
+export interface EmulatorInfo { id: string; name: string; path: string | null; notes: string | null; supportsScale: boolean; savesOnClose: boolean }
 export interface XPad { slot: number; connected: boolean; battery: string; level: string }
+
+export interface Session { gameId: string; state: 'running' | 'suspended' | 'closing'; startedAt: number; suspendedAt: number | null; playedMs: number; emulator: string }
 
 export interface Config {
   emulatorRoot: string;
@@ -46,6 +50,8 @@ export interface Config {
   igdb: { clientId: string; clientSecret: string };
   startOnLogin: boolean;
   quitComboMs: number;
+  quickResume: boolean;
+  quickResumeSlots: number;
   gameSettings: Record<string, GameSettings>;
 }
 
@@ -54,7 +60,7 @@ export interface AppState {
   systems: SystemInfo[];
   emulators: EmulatorInfo[];
   games: Game[];
-  running: { gameId: string; startedAt: number } | null;
+  sessions: Session[];
   pads: XPad[];
   platform: string;
   version: string;
@@ -70,11 +76,14 @@ export interface CouchboxApi {
   saveConfig(patch: Partial<Config>): Promise<AppState>;
   saveGameSettings(id: string, s: Partial<GameSettings>): Promise<Game | null>;
   launch(id: string): Promise<{ ok: boolean; error?: string }>;
-  stopGame(): Promise<void>;
-  minimize(): Promise<void>;
+  suspendGame(id: string): Promise<boolean>;
+  resumeGame(id: string): Promise<unknown>;
+  closeGame(id: string): Promise<void>;
   displayModes(): Promise<DisplayMode[]>;
   power(action: 'sleep' | 'restart' | 'shutdown' | 'desktop'): Promise<void>;
   onPads(cb: (p: XPad[]) => void): Off;
+  onSessions(cb: (s: Session[]) => void): Off;
+  onHome(cb: (p: unknown) => void): Off;
   onGuide(cb: (p: unknown) => void): Off;
   onGameStarted(cb: (p: { gameId: string; startedAt: number }) => void): Off;
   onGameEnded(cb: (p: { gameId: string; seconds: number; error: string | null; game: Game }) => void): Off;

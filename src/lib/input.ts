@@ -2,7 +2,7 @@
 // Gamepads are polled with the browser Gamepad API (standard mapping), which
 // covers Xbox, DualShock/DualSense, Switch Pro and most generic pads.
 
-export type Action = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'menu' | 'options' | 'prevTab' | 'nextTab';
+export type Action = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'menu' | 'options' | 'prevTab' | 'nextTab' | 'library' | 'search' | 'pageUp' | 'pageDown';
 
 type Handler = (a: Action) => boolean | void;
 
@@ -30,7 +30,8 @@ function dispatch(a: Action) {
 const KEYS: Record<string, Action> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
   Enter: 'confirm', ' ': 'confirm', Escape: 'back', Backspace: 'back',
-  m: 'menu', o: 'options', q: 'prevTab', e: 'nextTab', PageUp: 'prevTab', PageDown: 'nextTab',
+  m: 'menu', o: 'options', q: 'prevTab', e: 'nextTab', PageUp: 'pageUp', PageDown: 'pageDown',
+  Tab: 'library', '/': 'search', y: 'library',
 };
 
 window.addEventListener('keydown', (ev) => {
@@ -46,8 +47,8 @@ window.addEventListener('keydown', (ev) => {
 
 // ---------- gamepads ----------
 const BUTTONS: [number, Action][] = [
-  [0, 'confirm'], [1, 'back'], [2, 'options'], [9, 'menu'], [8, 'options'],
-  [4, 'prevTab'], [5, 'nextTab'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right'],
+  [0, 'confirm'], [1, 'back'], [2, 'options'], [3, 'library'], [9, 'menu'], [8, 'search'],
+  [4, 'prevTab'], [5, 'nextTab'], [6, 'pageUp'], [7, 'pageDown'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right'],
 ];
 const REPEAT_DELAY = 380;
 const REPEAT_RATE = 110;
@@ -75,7 +76,7 @@ function poll() {
     snap.push({ index: p.index, id: p.id, buttons: p.buttons.map((b) => b.pressed), axes: [...p.axes], timestamp: p.timestamp });
     if (!document.hasFocus()) continue;
     for (const [b, a] of BUTTONS) {
-      const dir = a === 'up' || a === 'down' || a === 'left' || a === 'right';
+      const dir = a === 'up' || a === 'down' || a === 'left' || a === 'right' || a === 'pageUp' || a === 'pageDown';
       press(`${p.index}:b${b}`, a, !!p.buttons[b]?.pressed, now, dir);
     }
     const [x = 0, y = 0] = p.axes;
