@@ -44,6 +44,9 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
     const t: Tab[] = [];
     if (state.sessions.length) t.push({ id: 'resume', label: 'Quick Resume', kind: 'filter', count: state.sessions.length });
     t.push({ id: 'recent', label: 'Home', kind: 'filter' }, { id: 'all', label: 'All games', kind: 'filter', count: state.games.length }, { id: 'favorites', label: 'Favorites', kind: 'filter' });
+    // PC games from every store together, then each store on its own like a console.
+    const pcStores = state.systems.filter((s) => s.pc && present.has(s.id));
+    if (pcStores.length > 1) t.push({ id: 'pc', label: 'PC games', kind: 'filter' });
     for (const s of state.systems) if (present.has(s.id)) t.push({ id: s.id, label: s.name, kind: 'system' });
     return t;
   }, [state.games, state.systems, state.sessions.length]);
@@ -74,6 +77,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
       const played = sortGames(g.filter((x) => x.playtime.lastPlayed), 'recent', state.systems);
       return [...played, ...sortGames(g.filter((x) => !x.playtime.lastPlayed), 'name', state.systems)].slice(0, 40);
     } else if (shelf === 'favorites') g = g.filter((x) => x.settings.favorite);
+    else if (shelf === 'pc') g = g.filter((x) => x.pc);
     else if (shelf !== 'all') g = g.filter((x) => x.system === shelf);
     return sortGames(g, sort, state.systems);
   }, [state.games, state.sessions, state.systems, shelf, sort, query]);
@@ -186,7 +190,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
   const meta = game?.meta;
   const profile = state.profiles.find((p) => p.id === state.activeProfile);
   const shelfLabel = query ? `Results for “${query}”` : tabs.find((t) => t.id === shelf)?.label;
-  const sortLabel = shelf === 'recent' ? 'Recently played first' : shelf === 'resume' ? 'Suspended games' : SORTS.find((s) => s.id === sort)?.label;
+  const sortLabel = shelf === 'recent' ? 'Recently played first' : shelf === 'resume' ? 'Suspended and background games' : SORTS.find((s) => s.id === sort)?.label;
 
   return (
     <div className={`home view-${view} ${searching ? 'searching' : ''}`}>
@@ -227,7 +231,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
           <p className="muted">
             {query ? 'Try fewer letters, or search by system or genre.'
               : shelf === 'favorites' ? 'Open a game and add it to your favorites.'
-              : <>Put games in <code>{state.config.romRoot}\&lt;system&gt;</code> (for example <code>ps2</code>, <code>gc</code>, <code>snes</code>), then rescan from Settings.</>}
+              : <>Put games in <code>{state.config.romRoot}\&lt;system&gt;</code> (for example <code>ps2</code>, <code>gc</code>, <code>snes</code>), then rescan from Settings. Games installed with Steam, Epic Games, the EA app and the Rockstar Games Launcher show up on their own.</>}
           </p>
         </div>
       ) : view === 'carousel' ? (
@@ -246,7 +250,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
             <Stars rating={meta?.rating} />
             <span className="muted">{game.playtime.seconds ? `${formatPlaytime(game.playtime.seconds)} played · ${formatAgo(game.playtime.lastPlayed)}` : 'Not played yet'}</span>
           </div>
-          {session && <SessionLine s={session} />}
+          {session && <SessionLine s={session} store={game.pc ? sys?.name : undefined} />}
           <p className="desc">{meta?.description || (meta?.found === false ? 'No description found for this game.' : 'Add IGDB keys in Settings to fetch descriptions, ratings and box art.')}</p>
           <div className="actions">
             {actions.map((a, i) => (
@@ -289,11 +293,17 @@ function NasIndicator({ state }: { state: string }) {
   );
 }
 
-function SessionLine({ s }: { s: Session }) {
+function SessionLine({ s, store }: { s: Session; store?: string }) {
+  const label = s.state === 'closing' ? 'Saving and closing…'
+    : s.waiting ? `Waiting for ${store || 'the launcher'} to start the game…`
+    : s.state === 'running' ? 'Playing now'
+    // PC games aren't frozen, they keep running behind Couchbox.
+    : s.pc ? `Running in the background since ${formatAgo(s.suspendedAt).toLowerCase()}`
+    : `Suspended ${formatAgo(s.suspendedAt).toLowerCase()}`;
   return (
     <div className={`session-line state-${s.state}`}>
       <span className="session-dot" />
-      {s.state === 'running' ? 'Playing now' : s.state === 'closing' ? 'Saving and closing…' : `Suspended ${formatAgo(s.suspendedAt).toLowerCase()}`}
+      {label}
       <span className="muted">· {formatElapsed(s.playedMs)} this session</span>
     </div>
   );
@@ -313,7 +323,7 @@ interface ShelfProps { games: Game[]; idx: number; focused: boolean; sysById: Re
 
 function StatusBadge({ s }: { s?: Session }) {
   if (!s) return null;
-  return <span className={`badge badge-${s.state}`}>{s.state === 'running' ? '▶ Playing' : s.state === 'closing' ? 'Closing' : '❚❚ Suspended'}</span>;
+  return <span className={`badge badge-${s.state}`}>{s.state === 'running' ? '▶ Playing' : s.state === 'closing' ? 'Closing' : s.pc ? '▶ In background' : '❚❚ Suspended'}</span>;
 }
 
 /** Box art front and centre: the selected cover is big, its neighbours fan out in 3D. */
