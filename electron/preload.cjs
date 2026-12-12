@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('couchbox', {
   resumeGame: (id) => ipcRenderer.invoke('game:resume', id),
   closeGame: (id) => ipcRenderer.invoke('game:close', id),
   displayModes: () => ipcRenderer.invoke('display:modes'),
+  peekCover: (id) => ipcRenderer.invoke('cover:peek', id),
   power: (action) => ipcRenderer.invoke('power', action),
   createProfile: (name) => ipcRenderer.invoke('profiles:create', name),
   updateProfile: (id, patch) => ipcRenderer.invoke('profiles:update', id, patch),

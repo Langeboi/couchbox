@@ -3,6 +3,7 @@
 A controller-first, full-screen frontend for a Windows PC under the TV. Turn the PC on and Couchbox is what you see: your games across every emulator in one dark grey, console-style interface.
 
 - **One library for all your emulators**: RetroArch, Dolphin, PCSX2, DuckStation, RPCS3, PPSSPP, Cemu, Ryujinx / Eden / Citron, Azahar, melonDS, xemu and Xenia Canary.
+- **PC games too**: games installed with Steam, Epic Games, the EA app and the Rockstar Games Launcher are found automatically and started through their store, with Steam's own library art.
 - **Game info**: descriptions, ratings, genres, release year, developer, cover and background art from IGDB, cached locally.
 - **Per-game settings**: emulator choice, internal render resolution (Dolphin today), TV output mode (switches the TV resolution / refresh rate while the game runs and back afterwards), favorites.
 - **Controllers**: connected pads with type (PlayStation / Xbox / Nintendo / generic), wired or wireless, battery level for XInput pads, and a live button tester.
@@ -87,6 +88,25 @@ One-time settings inside the emulators that help:
 - **Ryujinx / Eden / Citron**: turn off *Confirm before closing* / *Confirm exit* if your version has it.
 
 A confirmation prompt would sit behind Couchbox's closing screen; after 12 seconds Couchbox closes the emulator anyway, which skips its resume save.
+
+## PC games (Steam, Epic Games, EA app, Rockstar)
+
+Installed PC games are added on every start and on *Rescan games*, with no sign-in needed. Each store gets its own shelf, and *PC games* shows them all together. Turn a store off under *Settings > PC games*.
+
+| Store | Where Couchbox finds games | How the game is started |
+| --- | --- | --- |
+| Steam | `steamapps\libraryfolders.vdf` and each library's `appmanifest_*.acf` (Steam folder from the registry) | `steam://rungameid/<appid>` |
+| Epic Games | `C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests\*.item` | `com.epicgames.launcher://apps/...?action=launch&silent=true` |
+| EA app / Origin | `__Installer\installerdata.xml` in each EA game folder (found from Windows' installed programs and the `EA Games` folders) | `origin2://game/launch?offerIds=...` |
+| Rockstar Games Launcher | `HKLM\SOFTWARE\WOW6432Node\Rockstar Games` | `Launcher.exe -launchTitleInFolder "<game folder>"` |
+
+Games are started through their store, so sign-in, updates, DRM, cloud saves and the Steam overlay all work as usual. Couchbox shows its loading screen while the store starts the game; if the store needs you (sign-in, an update, a "Play" button), press **B** to see it, or **X** to cancel. Couchbox follows the game by watching for processes running from its install folder, so time played counts from when the game is up, not while the store is busy.
+
+PC games aren't frozen by Quick Resume, since online games and anti-cheat don't allow it. Back + Start returns to Couchbox and the game keeps running in the background until you resume or close it. *Close game* asks the game to quit and ends it after 15 seconds.
+
+Covers: Steam games use Steam's own library art (from Steam's cache, or downloaded once). Epic, EA and Rockstar games use IGDB art once IGDB keys are set. Saves for PC games are handled by each store's cloud saves, not by Couchbox's NAS sync.
+
+Tip for a seamless start: let Steam, the EA app and the Epic Games Launcher start with Windows, so they are already signed in and loaded when you pick a game. Turn off Steam's *Start Steam in Big Picture Mode* so the two don't fight over the screen.
 
 ## Per-emulator notes
 

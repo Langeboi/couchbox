@@ -43,10 +43,18 @@ function mockApi(): CouchboxApi {
     ['ps3', 'Journey', 'Cross a vast desert toward a distant mountain.', 92, 7200],
     ['switch', 'Celeste', 'Climb a mountain and face your inner demons.', 91, 0],
     ['dreamcast', 'Shenmue', 'Avenge your father in 1980s Yokosuka.', 89, 0],
+    ['steam', 'Hades', 'Battle out of the underworld as the immortal son of Hades.', 93, 64800],
+    ['steam', 'Elden Ring', 'Rise, Tarnished, and become an Elden Lord in the Lands Between.', 95, 151200],
+    ['epic', 'Alan Wake 2', 'A writer and an FBI agent are pulled into a nightmare that rewrites reality.', 89, 10800],
+    ['ea', 'Mass Effect Legendary Edition', 'Commander Shepard leads the fight to save the galaxy across a remastered trilogy.', 90, 0],
+    ['rockstar', 'Red Dead Redemption 2', 'An outlaw gang on the run at the end of the American frontier.', 96, 216000],
+    ['steam', 'Stardew Valley', 'Inherit your grandfather\'s old farm and build a new life.', 89, 0],
   ];
+  const STORE = ['steam', 'epic', 'ea', 'rockstar'];
   const now = Date.now();
   const games: Game[] = sample.map(([system, title, description, rating, seconds], i) => ({
-    id: 'g' + i, system, name: title, title, file: `C:\\ROMs\\${system}\\${title}.iso`,
+    id: 'g' + i, system, name: title, title, file: STORE.includes(system) ? `C:\\Games\\${title}` : `C:\\ROMs\\${system}\\${title}.iso`,
+    ...(STORE.includes(system) ? { pc: true, store: system as Game['store'], installDir: `C:\\Games\\${title}` } : {}),
     meta: { found: true, title, description, rating, ratingCount: 120, year: 1994 + i * 2, genres: ['Adventure', 'Action'], developer: 'Studio ' + (i + 1), modes: ['Single player'] },
     cover: mockArt(i, title, false), hero: i % 3 === 0 ? mockArt(i, title, true) : null,
     playtime: { seconds, lastPlayed: seconds ? now - i * 86400000 * 1.5 : null, sessions: seconds ? 3 + i : 0 },
@@ -54,12 +62,14 @@ function mockApi(): CouchboxApi {
     settings: i === 1 ? { scale: 3, favorite: true } : {},
   }));
   const state: AppState = {
-    config: { emulatorRoot: 'C:\\Emulators', romRoot: 'C:\\ROMs', emulators: {}, systems: {}, retroarchCores: '', igdb: { clientId: '', clientSecret: '' }, startOnLogin: true, quitComboMs: 1500, quickResume: true, quickResumeSlots: 3, separateSaves: true, askProfileOnStart: true, nas: { enabled: true, path: '\\\\nas\\games\\couchbox' }, gameSettings: {} },
+    config: { emulatorRoot: 'C:\\Emulators', romRoot: 'C:\\ROMs', emulators: {}, systems: {}, retroarchCores: '', igdb: { clientId: '', clientSecret: '' }, startOnLogin: true, quitComboMs: 1500, quickResume: true, quickResumeSlots: 3, separateSaves: true, askProfileOnStart: true, nas: { enabled: true, path: '\\\\nas\\games\\couchbox' }, pcStores: { steam: true, epic: true, ea: true, rockstar: true }, gameSettings: {} },
     systems: [
       ['ps1', 'PlayStation', '#7f8a99', 'duckstation'], ['ps2', 'PlayStation 2', '#2c3e8c', 'pcsx2'], ['ps3', 'PlayStation 3', '#1d1d1f', 'rpcs3'], ['psp', 'PSP', '#3a3f47', 'ppsspp'],
       ['gc', 'GameCube', '#5b4aa8', 'dolphin'], ['wii', 'Wii', '#9aa3ad', 'dolphin'], ['switch', 'Switch', '#d63a3a', 'ryujinx'], ['snes', 'Super Nintendo', '#6b5fb5', 'retroarch'],
       ['n64', 'Nintendo 64', '#2f8a3b', 'retroarch'], ['dreamcast', 'Dreamcast', '#e8792b', 'retroarch'],
-    ].map(([id, name, color, emulator]) => ({ id, name, color, emulator, folder: `C:\\ROMs\\${id}`, installed: id !== 'ps3' })),
+    ].map(([id, name, color, emulator]) => ({ id, name, color, emulator, folder: `C:\\ROMs\\${id}`, installed: id !== 'ps3' }) as AppState['systems'][number])
+      .concat([['steam', 'Steam', '#2a475e'], ['epic', 'Epic Games', '#3a3a3a'], ['ea', 'EA app', '#5a2a2a'], ['rockstar', 'Rockstar Games', '#6b5a1f']]
+        .map(([id, name, color]) => ({ id, name, color, emulator: id, folder: '', installed: true, pc: true }))),
     emulators: [
       ['retroarch', 'RetroArch', true], ['dolphin', 'Dolphin', true], ['pcsx2', 'PCSX2', true], ['duckstation', 'DuckStation', true], ['rpcs3', 'RPCS3', false],
       ['ppsspp', 'PPSSPP', true], ['cemu', 'Cemu', false], ['ryujinx', 'Ryujinx', true],
@@ -67,6 +77,7 @@ function mockApi(): CouchboxApi {
     games, sessions: [
       { gameId: 'g0', state: 'suspended', startedAt: now - 3600e3, suspendedAt: now - 20 * 60e3, playedMs: 47 * 60e3, emulator: 'pcsx2' },
       { gameId: 'g6', state: 'suspended', startedAt: now - 7200e3, suspendedAt: now - 2 * 3600e3, playedMs: 25 * 60e3, emulator: 'dolphin' },
+      { gameId: 'g25', state: 'suspended', startedAt: now - 5400e3, suspendedAt: now - 5 * 60e3, playedMs: 84 * 60e3, emulator: 'rockstar', pc: true },
     ],
     pads: [{ slot: 0, connected: true, battery: 'nimh', level: 'medium' }, { slot: 1, connected: false, battery: 'unknown', level: 'unknown' }, { slot: 2, connected: false, battery: 'unknown', level: 'unknown' }, { slot: 3, connected: false, battery: 'unknown', level: 'unknown' }],
     profiles: [
@@ -95,6 +106,7 @@ function mockApi(): CouchboxApi {
     suspendGame: async () => true,
     resumeGame: async () => null,
     closeGame: async (id) => { state.sessions = state.sessions.filter((s) => s.gameId !== id); },
+    peekCover: async () => {},
     displayModes: async () => [{ width: 3840, height: 2160, hz: 60 }, { width: 2560, height: 1440, hz: 120 }, { width: 1920, height: 1080, hz: 120 }, { width: 1920, height: 1080, hz: 60 }, { width: 1280, height: 720, hz: 60 }],
     power: async () => {},
     createProfile: async (name) => { const p = { id: 'p' + Date.now(), name, color: '#b07cff', createdAt: Date.now() }; state.profiles = [...state.profiles, p]; return { profile: p, state: { ...state } }; },

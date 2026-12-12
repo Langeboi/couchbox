@@ -18,7 +18,7 @@ export function App() {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   // Loading screen shown above everything while a game starts, resumes or closes.
-  const [cover, setCover] = useState<{ phase: string; gameId: string } | null>(null);
+  const [cover, setCover] = useState<{ phase: string; gameId: string; pc?: boolean } | null>(null);
 
   const toast = useCallback((text: string, kind = 'info') => {
     const id = Date.now() + Math.random();
@@ -33,7 +33,7 @@ export function App() {
     });
     const offs = [
       api.onState((s) => setState(s)),
-      api.onCover((c) => setCover(c.phase === 'ready' || c.phase === 'done' ? null : c)),
+      api.onCover((c) => setCover(c.phase === 'ready' || c.phase === 'done' || c.phase === 'peek' ? null : c)),
       api.onNas((nas) => setState((s) => (s ? { ...s, nas } : s))),
       api.onPads((pads) => setState((s) => (s ? { ...s, pads } : s))),
       api.onSessions((sessions) => setState((s) => (s ? { ...s, sessions } : s))),
@@ -41,7 +41,7 @@ export function App() {
       api.onGameEnded((r) => {
         setState((s) => s ? { ...s, games: s.games.map((g) => (g.id === r.gameId ? r.game : g)) } : s);
         if (r.error) toast(`Could not start the game: ${r.error}`, 'error');
-        else if (r.seconds < 10) toast('The game closed right away. Check the emulator path and settings.', 'error');
+        else if (r.seconds < 10) toast(r.game.pc ? `${r.game.title} closed` : 'The game closed right away. Check the emulator path and settings.', r.game.pc ? 'info' : 'error');
         else toast(`${r.game.title} closed · ${Math.max(1, Math.round(r.seconds / 60))} min played`);
       }),
       api.onMetaProgress((p) => setState((s) => s ? { ...s, games: s.games.map((g) => (g.id === p.game.id ? p.game : g)) } : s)),
@@ -55,7 +55,7 @@ export function App() {
   const launch = async (g: Game) => {
     const existing = state?.sessions.find((s) => s.gameId === g.id);
     if (existing?.state === 'closing') return;
-    setCover({ phase: existing ? 'resuming' : 'starting', gameId: g.id });
+    setCover({ phase: existing ? 'resuming' : 'starting', gameId: g.id, pc: g.pc });
     const r = await api.launch(g.id);
     if (!r.ok) { setCover(null); toast(r.error || 'Could not start the game', 'error'); }
     else if (!window.couchbox) setTimeout(() => setCover(null), 2500); // browser preview
@@ -67,6 +67,7 @@ export function App() {
 
   const detailGame = overlay?.kind === 'detail' ? state.games.find((g) => g.id === overlay.id) : undefined;
   const coverGame = cover ? state.games.find((g) => g.id === cover.gameId) : undefined;
+  const coverStore = coverGame?.pc ? state.systems.find((s) => s.id === coverGame.system)?.name : undefined;
 
   return (
     <div className="app">
@@ -85,14 +86,30 @@ export function App() {
       {overlay?.kind === 'profiles' && <Profiles state={state} startup={overlay.startup} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
       {overlay?.kind === 'power' && <PowerMenu suspended={state.sessions.length} onClose={() => setOverlay(null)} />}
       {coverGame && cover && (
-        <div className="launch-splash">
-          <Cover game={coverGame} system={state.systems.find((s) => s.id === coverGame.system)} size="lg" />
-          <p>{cover.phase === 'closing' ? 'Saving and closing' : cover.phase === 'resuming' ? 'Resuming' : 'Starting'} {coverGame.title}</p>
-          <span className="spinner" />
-          {cover.phase === 'starting' && <p className="muted small">Hold Back + Start any time to come back here. The game waits in Quick Resume.</p>}
-        </div>
+        <LaunchSplash game={coverGame} phase={cover.phase} store={coverStore} system={state.systems.find((s) => s.id === coverGame.system)} />
       )}
       <div className="toasts">{toasts.map((t) => <div key={t.id} className={`toast toast-${t.kind}`}>{t.text}</div>)}</div>
+    </div>
+  );
+}
+
+/** Shown above everything while a game starts, resumes or closes. */
+function LaunchSplash({ game, phase, store, system }: { game: Game; phase: string; store?: string; system?: AppState['systems'][number] }) {
+  const pcStarting = !!store && phase === 'starting';
+  // While a PC game is starting, its store may need attention (sign-in, an update): let the player look.
+  useLayer((a) => {
+    if (a === 'back') { sound.back(); api.peekCover(game.id); }
+    else if (a === 'options') { sound.back(); api.closeGame(game.id); }
+    return true;
+  }, pcStarting);
+  return (
+    <div className="launch-splash">
+      <Cover game={game} system={system} size="lg" />
+      <p>{phase === 'closing' ? (store ? 'Closing' : 'Saving and closing') : phase === 'resuming' ? 'Resuming' : 'Starting'} {game.title}</p>
+      <span className="spinner" />
+      {pcStarting && <p className="muted small">Waiting for {store} to start the game. The first start after an update can take a minute.</p>}
+      {phase === 'starting' && !store && <p className="muted small">Hold Back + Start any time to come back here. The game waits in Quick Resume.</p>}
+      {pcStarting && <footer className="hints inline"><Hint btn="b" label={`Show ${store}`} /><Hint btn="x" label="Cancel" /></footer>}
     </div>
   );
 }

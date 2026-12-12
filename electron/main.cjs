@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, net, powerSaveBlocker, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, powerSaveBlocker, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execFile } = require('child_process');
@@ -6,6 +6,7 @@ const { pathToFileURL } = require('url');
 const { JsonFile, DEFAULT_CONFIG } = require('./store.cjs');
 const { SYSTEMS } = require('./emulators.cjs');
 const { scanLibrary } = require('./scanner.cjs');
+const { scanStores, STORES } = require('./launchers.cjs');
 const { Metadata } = require('./metadata.cjs');
 const { Launcher, emulatorStatus, systemDef } = require('./launcher.cjs');
 const { Profiles } = require('./profiles.cjs');
@@ -33,10 +34,10 @@ function send(channel, payload) {
  * ready: the game is up, Couchbox hides behind it.
  */
 let covering = false;
-function cover({ phase, gameId }) {
+function cover({ phase, gameId, pc }) {
   if (!win) return;
-  send('cover', { phase, gameId });
-  if (phase === 'ready') {
+  send('cover', { phase, gameId, pc: !!pc });
+  if (phase === 'ready' || phase === 'peek') {
     covering = false;
     win.setAlwaysOnTop(false);
     win.hide();
@@ -59,16 +60,30 @@ function bringToFront() {
 
 // ---------- state ----------
 
+const local = (f) => `media://local/${encodeURIComponent(f)}`;
+const cached = (f) => `media://cache/${f}`;
+
+/** IGDB platform id for metadata lookups. PC store games are "PC (Windows)". */
+function igdbPlatform(sysId) {
+  return SYSTEMS.find((s) => s.id === sysId)?.igdb ?? 6;
+}
+
 function gameView(g) {
   const meta = metaCache.data[g.id] || null;
   const pd = profiles.current().data;
   const pt = pd.playtime[g.id] || { seconds: 0, lastPlayed: null, sessions: 0 };
+  // Store artwork (Steam's own library art) is made for this, so it wins over IGDB for PC games.
+  const storeCover = g.localArt ? local(g.localArt) : g.storeArt?.cover ? cached(g.storeArt.cover) : null;
+  const storeHero = g.localHero ? local(g.localHero) : g.storeArt?.hero ? cached(g.storeArt.hero) : null;
+  const metaCover = meta?.cover ? cached(meta.cover) : null;
+  const { art, launch, ...rest } = g;
   return {
-    ...g,
-    title: meta?.found ? meta.title : g.name,
+    ...rest,
+    pc: !!g.store,
+    title: g.store ? g.name : meta?.found ? meta.title : g.name,
     meta,
-    cover: meta?.cover ? `media://cache/${meta.cover}` : g.localArt ? `media://local/${encodeURIComponent(g.localArt)}` : null,
-    hero: meta?.hero ? `media://cache/${meta.hero}` : null,
+    cover: g.store ? storeCover || metaCover : metaCover || storeCover,
+    hero: (g.store ? storeHero : null) || (meta?.hero ? cached(meta.hero) : null),
     playtime: pt,
     settings: { ...(config.data.gameSettings[g.id] || {}), favorite: pd.favorites.includes(g.id) },
   };
@@ -87,6 +102,9 @@ function fullState() {
       installed: !!emus.find((e) => e.id === d.emulator)?.path,
     };
   });
+  for (const st of STORES) {
+    systems.push({ id: st.id, name: st.name, color: st.color, emulator: st.id, folder: '', installed: config.data.pcStores?.[st.id] !== false, pc: true });
+  }
   return {
     config: config.data,
     systems,
@@ -103,13 +121,42 @@ function fullState() {
   };
 }
 
+let scanning = null;
+/** Finds emulator games in the ROM folders and PC games from the installed stores. */
 function rescan() {
-  const prev = new Map(library.data.games.map((g) => [g.id, g.addedAt]));
-  const first = !library.data.scannedAt;
-  library.data.games = scanLibrary(config.data).map((g) => ({ ...g, addedAt: prev.get(g.id) || (first ? 0 : Date.now()) }));
-  library.data.scannedAt = Date.now();
-  library.save();
-  return fullState();
+  if (scanning) return scanning;
+  scanning = (async () => {
+    const prev = new Map(library.data.games.map((g) => [g.id, g]));
+    const first = !library.data.scannedAt;
+    // COUCHBOX_STORE_PATHS lets development builds point the store scanners at test folders.
+    let storeOpts = {};
+    try { storeOpts = JSON.parse(process.env.COUCHBOX_STORE_PATHS || '{}'); } catch {}
+    const pc = await scanStores(config.data, storeOpts);
+    library.data.games = [...scanLibrary(config.data), ...pc]
+      .map((g) => ({ ...g, addedAt: prev.get(g.id)?.addedAt ?? (first ? 0 : Date.now()), storeArt: prev.get(g.id)?.storeArt }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    library.data.scannedAt = Date.now();
+    library.save();
+    fetchStoreArt();
+    return fullState();
+  })().finally(() => { scanning = null; });
+  return scanning;
+}
+
+/** Downloads Steam's cover and hero art for games that don't have it cached locally. */
+async function fetchStoreArt() {
+  let changed = false;
+  for (const g of library.data.games) {
+    if (!g.art || g.storeArt?.tried) continue;
+    const storeArt = { tried: true, cover: null, hero: null };
+    try {
+      if (!g.localArt && g.art.cover) storeArt.cover = await metadata.download(g.art.cover, path.join(metadata.mediaDir, `${g.id}-store-cover.jpg`));
+      if (!g.localHero && g.art.hero) storeArt.hero = await metadata.download(g.art.hero, path.join(metadata.mediaDir, `${g.id}-store-hero.jpg`));
+    } catch { continue; } // offline: try again next scan
+    g.storeArt = storeArt;
+    changed = true;
+  }
+  if (changed) { library.save(); send('state', fullState()); }
 }
 
 async function fetchAllMetadata(force = false) {
@@ -118,8 +165,7 @@ async function fetchAllMetadata(force = false) {
   const todo = library.data.games.filter((g) => force || !metaCache.data[g.id]);
   let done = 0;
   for (const g of todo) {
-    const sys = SYSTEMS.find((s) => s.id === g.system);
-    try { await metadata.fetch(g, sys.igdb, igdb, force); } catch (e) { send('toast', { kind: 'error', text: e.message }); return { ok: false, error: e.message }; }
+    try { await metadata.fetch(g, igdbPlatform(g.system), igdb, force); } catch (e) { send('toast', { kind: 'error', text: e.message }); return { ok: false, error: e.message }; }
     done++;
     send('meta-progress', { done, total: todo.length, game: gameView(g) });
   }
@@ -216,7 +262,7 @@ app.on('second-instance', bringToFront);
 app.whenReady().then(() => {
   const dir = app.getPath('userData');
   config = new JsonFile(dir, 'config.json', DEFAULT_CONFIG);
-  config.data = { ...structuredClone(DEFAULT_CONFIG), ...config.data, igdb: { ...DEFAULT_CONFIG.igdb, ...config.data.igdb }, nas: { ...DEFAULT_CONFIG.nas, ...config.data.nas } };
+  config.data = { ...structuredClone(DEFAULT_CONFIG), ...config.data, igdb: { ...DEFAULT_CONFIG.igdb, ...config.data.igdb }, nas: { ...DEFAULT_CONFIG.nas, ...config.data.nas }, pcStores: { ...DEFAULT_CONFIG.pcStores, ...config.data.pcStores } };
   library = new JsonFile(dir, 'library.json', { games: [], scannedAt: null });
   metaCache = new JsonFile(dir, 'metadata.json', {});
   profiles = new Profiles(dir);
@@ -229,6 +275,7 @@ app.whenReady().then(() => {
     dataDir: dir,
     onChange: pushSessions,
     onCover: cover,
+    openUrl: (url) => { shell.openExternal(url).catch((e) => send('toast', { kind: 'error', text: e.message })); return null; },
     beforeLaunch: (emuId, exe) => {
       if (!managedSaves()) return '';
       if (emuId === 'retroarch') return saves.retroarchLines(profiles.activeId);
@@ -257,7 +304,7 @@ app.whenReady().then(() => {
     else if (u.host === 'local') {
       file = decodeURIComponent(u.pathname.slice(1));
       // Only serve art files that belong to a scanned game.
-      if (!library.data.games.some((g) => g.localArt === file)) return new Response('forbidden', { status: 403 });
+      if (!library.data.games.some((g) => g.localArt === file || g.localHero === file)) return new Response('forbidden', { status: 403 });
     } else return new Response('not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString()).then((res) => {
       const headers = new Headers(res.headers);
@@ -269,7 +316,8 @@ app.whenReady().then(() => {
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!config.data.startOnLogin });
   powerSaveBlocker.start('prevent-display-sleep');
 
-  if (!library.data.scannedAt) rescan();
+  // Scan on every start so newly installed PC games show up without a manual rescan.
+  rescan().then((st) => send('state', st));
   linkSaves();
   syncNas();
   setInterval(() => { if (config.data.nas?.enabled) syncNas(); }, 15 * 60 * 1000);
@@ -292,8 +340,7 @@ ipcMain.handle('meta:fetchAll', (_e, force) => fetchAllMetadata(!!force));
 ipcMain.handle('meta:fetch', async (_e, id) => {
   const g = library.data.games.find((x) => x.id === id);
   if (!g) return null;
-  const sys = SYSTEMS.find((s) => s.id === g.system);
-  await metadata.fetch(g, sys.igdb, config.data.igdb, true);
+  await metadata.fetch(g, igdbPlatform(g.system), config.data.igdb, true);
   return gameView(g);
 });
 
@@ -304,6 +351,7 @@ ipcMain.handle('config:save', (_e, patch) => {
   if (managedSaves()) linkSaves();
   else if (wasManaged) saves.unlinkAll(config.data, emulatorStatus(config.data), profiles.activeId);
   if (patch.nas) syncNas();
+  if (patch.pcStores) return rescan();
   if ('startOnLogin' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!patch.startOnLogin });
   return fullState();
 });
@@ -339,6 +387,8 @@ ipcMain.handle('game:suspend', (_e, id) => launcher.suspend(id));
 ipcMain.handle('game:resume', (_e, id) => launcher.resume(id));
 ipcMain.handle('game:close', (_e, id) => launcher.close(id));
 ipcMain.handle('window:minimize', () => win?.minimize());
+// While a PC game waits on its store (sign-in, update), let the player see the store's window.
+ipcMain.handle('cover:peek', (_e, gameId) => cover({ phase: 'peek', gameId }));
 ipcMain.handle('display:modes', () => launcher.displayModes());
 
 ipcMain.handle('power', (_e, action) => {

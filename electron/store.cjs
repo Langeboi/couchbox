@@ -49,6 +49,8 @@ const DEFAULT_CONFIG = {
   saveDirs: {},
   // Save sync with a NAS or any shared folder, e.g. \\nas\games\couchbox
   nas: { enabled: false, path: '' },
+  // PC stores whose installed games are added to the library.
+  pcStores: { steam: true, epic: true, ea: true, rockstar: true },
   // Per-game settings keyed by game id: { scale, displayMode, extraArgs, emulator, favorite, resumeFromSave }
   gameSettings: {},
 };

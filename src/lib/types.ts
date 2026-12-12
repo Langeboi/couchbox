@@ -33,13 +33,18 @@ export interface Game {
   hero: string | null;
   playtime: { seconds: number; lastPlayed: number | null; sessions: number };
   settings: GameSettings;
+  /** PC store games (Steam, Epic, EA app, Rockstar). */
+  pc?: boolean;
+  store?: 'steam' | 'epic' | 'ea' | 'rockstar';
+  storeId?: string | null;
+  installDir?: string;
 }
 
-export interface SystemInfo { id: string; name: string; color: string; emulator: string; folder: string; installed: boolean }
+export interface SystemInfo { id: string; name: string; color: string; emulator: string; folder: string; installed: boolean; pc?: boolean }
 export interface EmulatorInfo { id: string; name: string; path: string | null; notes: string | null; supportsScale: boolean; savesOnClose: boolean }
 export interface XPad { slot: number; connected: boolean; battery: string; level: string }
 
-export interface Session { gameId: string; state: 'running' | 'suspended' | 'closing'; startedAt: number; suspendedAt: number | null; playedMs: number; emulator: string }
+export interface Session { gameId: string; state: 'running' | 'suspended' | 'closing'; startedAt: number; suspendedAt: number | null; playedMs: number; emulator: string; pc?: boolean; waiting?: boolean }
 
 export interface Profile { id: string; name: string; color: string; createdAt: number }
 export interface NasStatus { state: 'off' | 'syncing' | 'ok' | 'offline'; lastSync: number | null; error: string | null; pushed: number; pulled: number }
@@ -59,6 +64,7 @@ export interface Config {
   separateSaves: boolean;
   askProfileOnStart: boolean;
   nas: { enabled: boolean; path: string };
+  pcStores: Record<string, boolean>;
   gameSettings: Record<string, GameSettings>;
 }
 
@@ -91,6 +97,7 @@ export interface CouchboxApi {
   resumeGame(id: string): Promise<unknown>;
   closeGame(id: string): Promise<void>;
   displayModes(): Promise<DisplayMode[]>;
+  peekCover(id: string): Promise<void>;
   power(action: 'sleep' | 'restart' | 'shutdown' | 'desktop'): Promise<void>;
   createProfile(name: string): Promise<{ profile: Profile; state: AppState }>;
   updateProfile(id: string, patch: Partial<Profile>): Promise<AppState>;
@@ -98,7 +105,7 @@ export interface CouchboxApi {
   switchProfile(id: string, closeGames?: boolean): Promise<{ ok: boolean; needsClose?: number; state?: AppState }>;
   syncNas(): Promise<NasStatus>;
   onState(cb: (s: AppState) => void): Off;
-  onCover(cb: (c: { phase: 'starting' | 'resuming' | 'closing' | 'ready' | 'done'; gameId: string }) => void): Off;
+  onCover(cb: (c: { phase: 'starting' | 'resuming' | 'closing' | 'ready' | 'peek' | 'done'; gameId: string; pc?: boolean }) => void): Off;
   onNas(cb: (s: NasStatus) => void): Off;
   onPads(cb: (p: XPad[]) => void): Off;
   onSessions(cb: (s: Session[]) => void): Off;

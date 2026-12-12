@@ -108,6 +108,15 @@ function buildCommand(config, game, dataDir, beforeLaunch) {
   return { exe, args, cwd: path.dirname(exe), emulator: emuId };
 }
 
+const PC_START_TIMEOUT_S = 180;
+const STORE_NAMES = { steam: 'Steam', epic: 'the Epic Games Launcher', ea: 'the EA app', rockstar: 'the Rockstar Games Launcher' };
+
+/** Hands a store link (steam://, com.epicgames.launcher://, origin2://) to Windows. */
+function defaultOpenUrl(url) {
+  if (process.platform === 'win32') return spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore' });
+  return spawn('xdg-open', [url], { detached: true, stdio: 'ignore' });
+}
+
 function runHelper(script, args) {
   return new Promise((resolve) => {
     execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args.map(String)], { windowsHide: true, timeout: 30000 }, (err, stdout) => {
@@ -121,8 +130,9 @@ class Launcher {
   /**
    * @param {{ helpersDir:string, dataDir:string, onExit:Function, onChange:Function, beforeLaunch?:Function }} opts
    */
-  constructor({ helpersDir, dataDir, onExit, onChange, beforeLaunch, onCover }) {
+  constructor({ helpersDir, dataDir, onExit, onChange, beforeLaunch, onCover, openUrl }) {
     this.onCover = onCover || (() => {});
+    this.openUrl = openUrl || defaultOpenUrl;
     this.beforeLaunch = beforeLaunch;
     this.displayScript = path.join(helpersDir, 'display.ps1');
     this.procScript = path.join(helpersDir, 'proc.ps1');
@@ -143,6 +153,8 @@ class Launcher {
       suspendedAt: s.suspendedAt,
       playedMs: s.playedMs + (s.activeSince ? Date.now() - s.activeSince : 0),
       emulator: s.emulator,
+      pc: !!s.pc,
+      waiting: !!s.pc && !s.pids.length,
     }));
   }
 
@@ -176,6 +188,7 @@ class Launcher {
     const suspended = [...this.sessions.values()].filter((s) => s.state === 'suspended').sort((a, b) => a.suspendedAt - b.suspendedAt);
     while (suspended.length >= max) await this.close(suspended.shift().game.id);
 
+    if (game.launch) return this.launchPc(config, game, profileId);
     const cmd = buildCommand(config, game, this.dataDir, this.beforeLaunch);
     const mode = config.gameSettings?.[game.id]?.displayMode || null;
     if (mode) await this.setDisplay(mode);
@@ -207,6 +220,70 @@ class Launcher {
     return { gameId: game.id, startedAt: now, command: [cmd.exe, ...cmd.args] };
   }
 
+  /**
+   * PC store games are started through their store (Steam, Epic, EA app, Rockstar) so
+   * sign-in, DRM, updates and cloud saves keep working. The store starts the game as its
+   * own process, so a watcher looks for processes running from the game's install folder
+   * and the session lasts as long as they do.
+   */
+  async launchPc(config, game, profileId) {
+    const l = game.launch;
+    const mode = config.gameSettings?.[game.id]?.displayMode || null;
+    if (mode) await this.setDisplay(mode);
+    const now = Date.now();
+    const s = { child: null, game, state: 'running', startedAt: now, playedMs: 0, activeSince: now, suspendedAt: null, displayMode: mode, emulator: game.store, profileId, pc: true, pids: [] };
+    this.sessions.set(game.id, s);
+    this.onCover({ phase: 'starting', gameId: game.id, pc: true });
+
+    let started;
+    if (l.type === 'url') started = this.openUrl(l.url);
+    else started = spawn(l.exe, l.args || [], { cwd: l.cwd || path.dirname(l.exe), detached: true, stdio: 'ignore', windowsHide: false });
+
+    let watcher;
+    if (this.win32) {
+      if (started?.unref) { started.on('error', () => {}); started.unref(); }
+      watcher = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', this.procScript, 'watchdir', game.installDir, PC_START_TIMEOUT_S], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      let buf = '';
+      watcher.stdout.on('data', (chunk) => {
+        buf += chunk.toString();
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim();
+          buf = buf.slice(i + 1);
+          try { const m = JSON.parse(line); if (Array.isArray(m.pids)) { const first = !s.pids.length; s.pids = m.pids; if (first) this.pcReady(s); } } catch {}
+        }
+      });
+    } else {
+      // Elsewhere (development) the started process is the game.
+      watcher = started && started.pid ? started : spawn(process.execPath, ['-e', '0']);
+      if (watcher.pid) { s.pids = [watcher.pid]; setTimeout(() => this.pcReady(s), 1500); }
+    }
+    s.child = watcher;
+    const finish = async (error) => {
+      if (this.sessions.get(game.id) !== s) return;
+      this.sessions.delete(game.id);
+      if (s.activeSince) s.playedMs += Date.now() - s.activeSince;
+      if (s.displayMode && !this.active()) await this.setDisplay(null);
+      this.onExit({ game, playedMs: s.pids.length ? s.playedMs : 0, startedAt: s.startedAt, endedAt: Date.now(), error, profileId: s.profileId });
+      this.onChange();
+    };
+    watcher.on('exit', (code) => finish(code === 2 && !s.cancelled ? `${game.name} didn't start. Check ${STORE_NAMES[game.store] || 'its launcher'} on the desktop.` : null));
+    watcher.on('error', (e) => finish(e.message));
+    this.onChange();
+    return { gameId: game.id, startedAt: now, command: l.type === 'url' ? [l.url] : [l.exe, ...(l.args || [])] };
+  }
+
+  /** The game's process is up: wait for its window, then step aside. */
+  async pcReady(s) {
+    this.onChange();
+    if (this.win32) await runHelper(this.procScript, ['waitgame', s.pids.join(','), 40]);
+    if (this.sessions.get(s.game.id) !== s || s.state !== 'running') return;
+    // Time spent waiting on the store (updates, sign-in) doesn't count as play time.
+    s.activeSince = Date.now();
+    this.onCover({ phase: 'ready', gameId: s.game.id });
+    if (this.win32) await runHelper(this.procScript, ['front', s.pids.join(',')]);
+  }
+
   /** Freeze the running game and hand the screen back to Couchbox. */
   async suspend(gameId) {
     const s = this.sessions.get(gameId);
@@ -215,6 +292,12 @@ class Launcher {
     s.state = 'suspended';
     s.suspendedAt = Date.now();
     this.onChange();
+    if (s.pc) {
+      // PC games keep running (online games and anti-cheat don't like being frozen); just step back.
+      if (this.win32 && s.pids.length) await runHelper(this.procScript, ['minimize', s.pids.join(',')]);
+      if (s.displayMode) await this.setDisplay(null);
+      return true;
+    }
     if (this.win32) await runHelper(this.procScript, ['suspend', s.child.pid]);
     else s.child.kill('SIGSTOP');
     if (s.displayMode) await this.setDisplay(null);
@@ -231,7 +314,8 @@ class Launcher {
     s.activeSince = Date.now();
     s.suspendedAt = null;
     this.onCover({ phase: 'resuming', gameId });
-    if (this.win32) await runHelper(this.procScript, ['resume', s.child.pid]);
+    if (s.pc) { if (this.win32 && s.pids.length) await runHelper(this.procScript, ['front', s.pids.join(',')]); }
+    else if (this.win32) await runHelper(this.procScript, ['resume', s.child.pid]);
     else s.child.kill('SIGCONT');
     this.onCover({ phase: 'ready', gameId });
     this.onChange();
@@ -246,6 +330,13 @@ class Launcher {
     s.state = 'closing';
     this.onChange();
     this.onCover({ phase: 'closing', gameId });
+    if (s.pc) {
+      s.cancelled = true;
+      if (this.win32 && s.pids.length) await runHelper(this.procScript, ['close', s.pids.join(','), 15]);
+      // Stop the watcher (or, if the game never started, stop waiting for it).
+      s.child?.kill();
+      return;
+    }
     if (this.win32) await runHelper(this.procScript, ['close', s.child.pid, 12]);
     else { s.child.kill('SIGCONT'); s.child.kill('SIGTERM'); }
   }

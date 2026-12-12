@@ -53,8 +53,18 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
   const modeKey = (m?: DisplayMode | null) => (m ? `${m.width}x${m.height}@${m.hz}` : 'desktop');
   const modeOptions = useMemo(() => [null, ...modes], [modes]);
 
-  const rows: Row[] = [
+  const allRows: Row[] = [
     { id: 'play', label: state.sessions.some((x) => x.gameId === game.id) ? 'Resume game' : 'Play', press: () => { sound.launch(); onLaunch(game); } },
+    {
+      id: 'store', label: 'Starts through', value: sys?.name || '',
+      hint: `Couchbox asks ${sys?.name || 'the store'} to start the game, so sign-in, updates and cloud saves work as usual`,
+      disabled: true,
+    },
+    {
+      id: 'pcresume', label: 'Quick Resume', value: 'Keeps running in the background',
+      hint: 'PC games aren\'t frozen like emulated ones. Back + Start returns to Couchbox and the game keeps running until you close it',
+      disabled: true,
+    },
     {
       id: 'emu', label: 'Emulator', value: (emu?.name || emuId) + (emu?.path ? '' : ' (not installed)'),
       hint: emuChoices.length > 1 ? 'Left/right to change' : undefined,
@@ -100,6 +110,10 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
       },
     },
   ];
+  // PC games have no emulator; their graphics settings live in the game's own menu.
+  const pcOnly = ['store', 'pcresume'];
+  const emuOnly = ['emu', 'scale', 'resume'];
+  const rows = allRows.filter((r) => (game.pc ? !emuOnly.includes(r.id) : !pcOnly.includes(r.id)));
 
   useLayer((a) => {
     if (a === 'back') { sound.back(); onClose(); return; }
@@ -144,7 +158,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
               </div>
             ))}
           </div>
-          <p className="muted small file">{game.file}</p>
+          <p className="muted small file">{game.installDir || game.file}</p>
         </div>
       </div>
       <footer className="hints">

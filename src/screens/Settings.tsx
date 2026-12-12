@@ -40,6 +40,15 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
       kind: 'action', id: 'rescan', label: 'Rescan games', hint: `${state.games.length} games found`,
       run: async () => { const s = await api.rescan(); onState(s); toast(`Found ${s.games.length} games`); },
     },
+    { kind: 'header', label: 'PC games' },
+    ...state.systems.filter((sys) => sys.pc).map((sys): Row => {
+      const n = state.games.filter((g) => g.system === sys.id).length;
+      const on = cfg.pcStores?.[sys.id] !== false;
+      return {
+        kind: 'toggle', id: 'store-' + sys.id, label: `${sys.name}${on ? ` · ${n} ${n === 1 ? 'game' : 'games'} installed` : ''}`, value: on,
+        save: (v) => saveCfg({ pcStores: { ...cfg.pcStores, [sys.id]: v } }),
+      };
+    }),
     { kind: 'header', label: 'Game info (IGDB)' },
     { kind: 'text', id: 'igdbId', label: 'Twitch client ID', value: cfg.igdb.clientId, placeholder: 'From dev.twitch.tv/console', save: (v) => saveCfg({ igdb: { ...cfg.igdb, clientId: v.trim() } }) },
     { kind: 'text', id: 'igdbSecret', label: 'Twitch client secret', value: cfg.igdb.clientSecret, secret: true, save: (v) => saveCfg({ igdb: { ...cfg.igdb, clientSecret: v.trim() } }) },
