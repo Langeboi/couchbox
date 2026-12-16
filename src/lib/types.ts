@@ -12,7 +12,11 @@ export interface GameMeta {
 
 export interface DisplayMode { width: number; height: number; hz: number }
 
+export interface DisplayInfo extends DisplayMode { id: number; name: string; primary: boolean }
+export interface DisplayState { activeDisplay: number; displays: DisplayInfo[] }
+
 export interface GameSettings {
+  displayModes?: Record<number, DisplayMode | null>;
   scale?: number;
   displayMode?: DisplayMode | null;
   extraArgs?: string;
@@ -50,6 +54,7 @@ export interface NasStatus { state: 'off' | 'syncing' | 'ok' | 'offline'; lastSy
 export interface SaveStatus { id: string; name: string; supported: boolean; note?: string; dirs: { name: string; path: string; state: 'linked' | 'shared' | 'missing' | 'error' }[] }
 
 export interface Config {
+  displayId?: number | null;
   autoUpdate?: boolean;
   bootAnimation?: boolean;
   steamRoot?: string;
@@ -70,7 +75,7 @@ export interface Config {
   gameSettings: Record<string, GameSettings>;
 }
 
-export interface AppState {
+export interface AppState extends DisplayState {
   config: Config;
   systems: SystemInfo[];
   emulators: EmulatorInfo[];
@@ -119,6 +124,7 @@ export interface CouchboxApi {
   removeProfile(id: string): Promise<AppState>;
   switchProfile(id: string, closeGames?: boolean): Promise<{ ok: boolean; needsClose?: number; state?: AppState }>;
   syncNas(): Promise<NasStatus>;
+  onDisplays(cb: (s: DisplayState) => void): Off;
   onState(cb: (s: AppState) => void): Off;
   onCover(cb: (c: { phase: 'starting' | 'resuming' | 'closing' | 'ready' | 'done'; gameId: string }) => void): Off;
   onNas(cb: (s: NasStatus) => void): Off;

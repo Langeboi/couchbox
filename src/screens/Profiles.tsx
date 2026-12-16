@@ -1,3 +1,4 @@
+import { Wave } from '../components/Wave';
 import { useState } from 'react';
 import type { AppState } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
@@ -78,6 +79,7 @@ export function Profiles({ state, onState, onClose, toast, startup }: Props) {
 
   return (
     <div className="overlay profiles">
+      <Wave />
       <h1 className="profiles-title">{startup ? 'Who’s playing?' : 'Profiles'}</h1>
       <div className="profile-row">
         {list.map((p, n) => {

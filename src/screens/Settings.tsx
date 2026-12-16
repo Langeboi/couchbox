@@ -44,7 +44,18 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
 
   useEffect(() => api.onMetaProgress((p) => setProgress(p.done === p.total ? null : `Fetching game info ${p.done}/${p.total}: ${p.game.title}`)), []);
 
+  const targets = [null, ...state.displays.map(d => d.id)];
+  const selected = targets.indexOf(cfg.displayId ?? null);
+  const output = state.displays.find(d => d.id === state.activeDisplay);
+  const label = selected < 0 ? 'Preferred screen offline' : selected === 0 ? 'Windows primary' : output?.name;
+  const size = output ? output.width + ' × ' + output.height + (output.hz ? ' · ' + output.hz + ' Hz' : '') : '';
+  const choose = (step: number) => saveCfg({ displayId: targets[(selected + step + targets.length) % targets.length] })
+    .catch(() => toast('Could not switch displays. Check your connection.', 'error'));
+
   const rows: Row[] = [
+    { kind: 'header', label: 'Display' },
+    { kind: 'action', id: 'output', label: 'Couchbox display', hint: '‹ ' + label + '  ·  ' + size + ' ›', run: () => choose(1) },
+    { kind: 'info', id: 'screen', label: 'Current output', value: (output?.name || 'Desktop') + '  ·  Native desktop mode' },
     { kind: 'header', label: 'Library' },
     { kind: 'text', id: 'steamRoot', label: 'Steam folder', value: cfg.steamRoot || '', placeholder: 'Automatic · folder containing Steam.exe', save: v => saveCfg({ steamRoot: v.trim() }) },
     { kind: 'text', id: 'romRoot', label: 'Games folder', value: cfg.romRoot, save: (v) => saveCfg({ romRoot: v }) },
@@ -120,6 +131,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
       return;
     }
     if (a === 'back') { sound.back(); onClose(); return; }
+    if (r?.kind === 'action' && r.id === 'output' && (a === 'left' || a === 'right')) { choose(a === 'left' ? -1 : 1); return; }
     if (a === 'up') move(-1);
     else if (a === 'down') move(1);
     else if (a === 'confirm' || ((a === 'left' || a === 'right') && r.kind === 'toggle')) {

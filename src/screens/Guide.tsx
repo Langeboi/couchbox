@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock, Hint, PadStatus } from '../components/common';
+import { Clock, Hint, PadStatus, NavIcon } from '../components/common';
 import { api } from '../lib/api';
 import type { AppState, AudioState, GuideState } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
@@ -15,42 +15,50 @@ export function Guide({ state, guide }: { state: AppState; guide: GuideState }) 
   const change = (a: Parameters<typeof api.audio>[0]) => api.audio(a).then(setAudio).catch(() => setAudio(null));
   useEffect(() => { change('get'); }, []);
   const rows = [
-    { label: guide.gameId ? 'Return to game' : 'Back to Couchbox', press: () => api.guide('back') },
-    { label: 'Volume', value: audio ? (audio.muted ? 'Muted' : audio.volume + '%') : audio === null ? 'Retry' : 'Connecting…',
+    { id: 'back', label: guide.gameId ? 'Return to game' : 'Back to Couchbox', press: () => api.guide('back') },
+    { id: 'volume', label: 'Volume', value: audio ? (audio.muted ? 'Muted' : audio.volume + '%') : audio === null ? 'Retry' : 'Connecting…',
       press: () => change(audio ? 'mute' : 'get'), step: (d: number) => change(d > 0 ? 'up' : 'down') },
-    { label: 'Audio output', value: audio?.names[audio.index] || 'Refresh devices',
+    { id: 'output', label: 'Audio output', value: audio?.names[audio.index] || 'Refresh devices',
       press: () => change(audio ? 'next' : 'get'), step: (d: number) => change(d > 0 ? 'next' : 'prev') },
-    { label: 'Controllers', press: () => setPads(true) },
+    { id: 'controllers', label: 'Controllers', press: () => setPads(true) },
     ...(guide.gameId && (guide.pc || state.config.quickResume !== false) ? [
-      { label: guide.pc ? 'Stop tracking and go Home' : 'Keep suspended and go Home', press: () => api.guide('home') },
+      { id: 'home', label: guide.pc ? 'Stop tracking and go Home' : 'Keep suspended and go Home', press: () => api.guide('home') },
     ] : []),
     ...(guide.gameId && !guide.pc ? [
-      { label: confirm ? 'Confirm close game' : 'Close game', press: () => confirm ? api.guide('close') : setConfirm(true) },
+      { id: 'close', label: confirm ? 'Confirm close game' : 'Close game', press: () => confirm ? api.guide('close') : setConfirm(true) },
     ] : []),
   ];
   useLayer(a => {
     if (a === 'back' || a === 'menu') {
       if (confirm) setConfirm(false);
       else api.guide('back');
-    } else if (a === 'up' || a === 'down') {
+    } else if (a === 'left' || a === 'right') {
       setConfirm(false);
-      setIndex(Math.max(0, Math.min(rows.length - 1, index + (a === 'up' ? -1 : 1))));
+      setIndex(Math.max(0, Math.min(rows.length - 1, index + (a === 'left' ? -1 : 1))));
       sound.move();
-    } else if (a === 'left' || a === 'right') rows[index]?.step?.(a === 'right' ? 1 : -1);
+    } else if (a === 'up' || a === 'down') rows[index]?.step?.(a === 'up' ? 1 : -1);
     else if (a === 'confirm') rows[index]?.press();
   }, !pads);
   if (pads) return <div className="guide-pads"><Controllers state={state} onClose={() => setPads(false)} /></div>;
+  const row = rows[index] || rows[0];
   return <div className="guide-shade">
     <aside className="guide">
-      <header><span>Guide</span><PadStatus xpads={state.pads} /><Clock /></header>
-      {game && <div className="guide-game">{game.cover && <img src={game.cover} alt="" />}
-        <div><h2>{game.title}</h2><span className="muted">{guide.pc ? 'Still running · Pause in the game first' : 'Suspended'}</span></div></div>}
-      {rows.map((row, i) => <div key={i} className={'menu-item ' + (index === i ? 'focused' : '')}>
-        <span>{row.label}</span>{row.value && <strong>‹ {row.value} ›</strong>}
-      </div>)}
-      {audio && <div className="guide-level"><i style={{ width: (audio.muted ? 0 : audio.volume) + '%' }} /></div>}
-      {audio === null && <p className="muted">Windows audio unavailable. Check your playback device.</p>}
-      <footer className="hints inline"><Hint btn="a" label={index === 1 && audio ? 'Mute / unmute' : 'Select'} /><Hint btn="b" label="Back" /></footer>
+      <header><span>Control center</span><PadStatus xpads={state.pads} /><Clock /></header>
+      <section className="guide-dock">
+        {game && <div className="guide-game">{game.cover && <img src={game.cover} alt="" />}
+          <div><h2>{game.title}</h2><span>{guide.pc ? 'Still running · Pause in the game first' : 'Suspended'}</span></div></div>}
+        <div className="guide-selection">
+          <div><strong>{row.label}</strong><span>{row.value}</span></div>
+          {row.id === 'volume' && audio && <div className="guide-level"><i style={{ width: audio.volume + '%', opacity: audio.muted ? .35 : 1 }} /></div>}
+          {row.step && audio === null && <p>Windows audio unavailable. Check your playback device.</p>}
+        </div>
+        <div className="guide-icons">
+          {rows.map((r, i) => <span key={r.id} aria-label={r.label} className={index === i ? 'focused' : ''}>
+            <NavIcon id={r.id === 'volume' && audio?.muted ? 'muted' : r.id} />
+          </span>)}
+        </div>
+        <footer className="hints inline">{row.step && <span>↑ ↓ &nbsp; Adjust</span>}<Hint btn="a" label={row.id === 'volume' && audio ? (audio.muted ? 'Unmute' : 'Mute') : 'Select'} /><Hint btn="b" label="Back" /></footer>
+      </section>
     </aside>
   </div>;
 }

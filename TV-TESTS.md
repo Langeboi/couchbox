@@ -26,10 +26,15 @@ Proposed test plan for Windows 11. The physical Windows and controller checks ar
 - **Downloads.** Test queueing, an active transfer, pause, network loss, restart, verification and completion. Compare bytes and speed with the client. Never show 100% as playable before installation finishes. If progress is unavailable, show the source and a way to open its queue. Hide unsupported controls. Respect reduced motion.
 - **Library.** Import two editions of a game, the same title from two stores, a multi-disc game and an ambiguous ROM filename. Preserve each launch option. Correct a bad match and rescan. Confirm overrides stick and cached art and descriptions survive offline startup.
 - **Controllers.** Test USB and Bluetooth, two pads, a mid-game disconnect and unavailable battery data. Distinguish unknown charge from empty. Verify holding a direction scrolls consistently and one press never doubles under Steam Input.
-- **TV interface.** At 1080p and 4K check text, safe margins, clear focus and readable status from the sofa. Reach settings, search, downloads, sleep and exit with a controller. Back must escape every modal.
+- **TV interface.** At 1080p, 1440p and 4K check text, safe margins, clear focus and readable status from the sofa. Reach settings, search, downloads, sleep and exit with a controller. Back must escape every modal.
 - **Recovery.** Verify Exit to desktop and disabling startup before enabling daily use. Simulate a failed app start in a test profile and confirm Windows remains accessible. Keep shell replacement off until recovery is proven.
 
-## 0.4.0 Windows checks
+## 0.5.0 Windows checks
+
+- **Display selection** — extend the desktop with a 2560 × 1440 primary monitor at 125% scale and a 3840 × 2160 TV at 150% or 200%. Place the TV to the left of the monitor. Select the TV with the D-pad under Settings > Couchbox display. Confirm sharp text, full coverage, accurate refresh rate and no change to the primary display. Restart and confirm the selection. Cycle with Ctrl+Alt+D.
+- **Reconnect** — disconnect the preferred TV while Home is visible and verify fallback to the primary monitor. Reconnect and verify automatic return. Repeat during sign-in with the TV disconnected.
+- **Emulator output** — check that Desktop default makes no mode change. Save a supported temporary TV mode and verify the monitor stays unchanged. Suspend and check the TV returns to its normal mode. Switch Couchbox to the monitor and resume. Verify that only the monitor preference applies. Check normal exit restores the correct screen.
+- **Navigation** — select a platform from the dropdown, return to Games and switch repeatedly between tiles. Watch for duplicate labels. In the control center select with left/right and adjust with up/down.
 
 - **Boot** — verify a new installer setup launches once after sign-in. Turn off startup, reboot and verify the preference persists. Check migration from an existing setup where startup was disabled. Skip the intro with A.
 - **Cinematic** — test a Steam title with cached art, a ROM with sidecar logo and background and a title without images. Navigate rapidly, then confirm the artwork matches the last title.

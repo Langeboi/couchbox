@@ -90,7 +90,9 @@ class Metadata {
       }
       const heroId = hit.artworks?.[0]?.image_id || hit.screenshots?.[0]?.image_id;
       if (heroId) {
-        meta.hero = await this.download(`https://images.igdb.com/igdb/image/upload/t_1080p/${heroId}.jpg`, path.join(this.mediaDir, `${game.id}-hero.jpg`));
+        const file = path.join(this.mediaDir, `${game.id}-hero.jpg`);
+        const background = size => this.download(`https://images.igdb.com/igdb/image/upload/t_${size}/${heroId}.jpg`, file);
+        meta.hero = await background('1080p_2x') || await background('1080p');
       }
       this.cache.data[game.id] = meta;
       this.cache.save();

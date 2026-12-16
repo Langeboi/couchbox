@@ -1,3 +1,4 @@
+import { Wave } from './components/Wave';
 import { useCallback, useEffect, useState } from 'react';
 import type { AppState, Game, GuideState } from './lib/types';
 import { api } from './lib/api';
@@ -48,6 +49,7 @@ export function App() {
       }),
       api.onState((s) => setState(s)),
       api.onCover((c) => setCover(c.phase === 'ready' || c.phase === 'done' ? null : c)),
+      api.onDisplays(displays => setState(s => s ? { ...s, ...displays } : s)),
       api.onNas((nas) => setState((s) => (s ? { ...s, nas } : s))),
       api.onPads((pads) => setState((s) => (s ? { ...s, pads } : s))),
       api.onSessions((sessions) => setState((s) => (s ? { ...s, sessions } : s))),
@@ -83,6 +85,7 @@ export function App() {
   useLayer(() => setStarting(false), starting);
   if (!state || starting) return (
     <div className="boot intro">
+      <Wave />
       <div className="brand-mark"><i /><i /><i /></div>
       <div className="boot-word">couchbox</div>
     </div>

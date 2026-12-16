@@ -1,13 +1,13 @@
 # Couchbox
 
-A controller-first, full-screen frontend for a Windows PC under the TV. Turn the PC on and Couchbox is what you see: your installed PC games and emulator library in one dark grey, console-style interface.
+A controller-first, full-screen frontend for a Windows PC under the TV. Turn the PC on and Couchbox is what you see: your installed PC games and emulator library on one console-style Home screen.
 
 - **One library for all your emulators**: RetroArch, Dolphin, PCSX2, DuckStation, RPCS3, PPSSPP, Cemu, Ryujinx / Eden / Citron, Azahar, melonDS, xemu and Xenia Canary.
 - **Game info**: descriptions, ratings, genres, release year, developer, cover and background art from IGDB, cached locally.
-- **Per-game settings**: emulator choice, internal render resolution (Dolphin today), TV output mode (switches the TV resolution / refresh rate while the game runs and back afterwards), favorites.
+- **Per-game settings**: emulator choice, internal render resolution (Dolphin today), temporary output resolution and refresh rate per screen, favorites.
 - **Controllers**: connected pads with type (PlayStation / Xbox / Nintendo / generic), wired or wireless, battery level for XInput pads, and a live button tester.
 - **Time played**: tracked per game automatically, with last played and session count.
-- **Cinematic Home** uses background art, a game logo or title, and a horizontal shelf. Press Y to switch between Cinematic, Carousel and Grid.
+- **Cinematic Home** uses background art, a game logo or title, and a horizontal shelf. Press △ or Y to choose Cinematic, Carousel or Grid. Press Up to reach Platforms and filter by emulator system or store.
 - **Guide** lets you change system volume, mute, select a playback device, check controllers and return to a game.
 - **Downloads** tracks Steam progress and estimated throughput, manages the artwork queue and announces completion.
 - **Sort & search**: sort by name, recently played, most played, rating, year, recently added or system; search with an on-screen keyboard; A to Z jump with LT/RT.
@@ -18,17 +18,25 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
 
 ## Install and start
 
-Run `Couchbox-Setup-0.4.0.exe` on Windows x64. This build is unsigned. Close older copies first. It shares configuration, profiles and caches in `%APPDATA%\Couchbox` with earlier builds. Back up that directory before testing.
+Run `Couchbox-Setup-0.5.0.exe` on Windows x64. This build is unsigned. Close older copies first. It shares configuration, profiles and caches in `%APPDATA%\Couchbox` with earlier builds. Back up that directory before testing.
 
 Couchbox runs fullscreen at sign-in by default on a fresh installer setup. Check **Settings > Start Couchbox when Windows starts** if you used an earlier build. This leaves your Windows account and desktop settings alone. Press any mapped button to skip the boot animation or disable it in Settings. The animation also respects reduced motion.
 
+## Using a 4K TV and a 1440p monitor
+
+1. In Windows Display settings choose **Extend these displays**. Set the TV to **3840 × 2160** and the monitor to **2560 × 1440**. Each screen can use its own Windows scale and refresh rate.
+2. Open **Settings > Couchbox display**. Press Left or Right to choose the TV, monitor or Windows primary display. Couchbox runs fullscreen at the selected desktop resolution. The interface scales with the viewport, including when you move between screens with different Windows scale settings.
+3. Couchbox remembers your choice at sign-in. While Home is visible, **Ctrl+Alt+D** cycles screens and saves the new selection. If Windows reports the chosen display disconnected, Couchbox temporarily uses the primary display and switches back on reconnection.
+
+The display picker moves Couchbox and leaves the Windows primary display unchanged. Some games and emulators choose their own output monitor. Select the same display in their video settings if needed. Mirrored displays share a desktop mode and can limit available resolutions.
+
 ## Guide and artwork
 
-Press the XInput Guide button or Ctrl+Alt+G in a game. On Home you can also press Menu or M. Use the D-pad to select a control, then left/right to adjust volume or cycle outputs. A toggles mute on the volume row. Output changes affect Windows console and multimedia playback. Voice communications keep their own routing. Some games require a restart to pick up a new device. Windows Game Bar or Steam Input may intercept the Guide button.
+Press the XInput Guide button or Ctrl+Alt+G in a game. On Home you can also press Menu or M. Move left or right along the control center, then up or down to adjust volume or cycle outputs. Press ✕ or A on Volume to toggle mute. Output changes affect Windows console and multimedia playback. Voice communications keep their own routing. Some games require a restart to pick up a new device. Windows Game Bar or Steam Input may intercept the Guide button.
 
-Emulators suspend while the Guide is open. B returns to play, and Close game asks for confirmation. **Pause PC games first** because they keep running and may receive input. B hides Couchbox again. Stop tracking leaves the PC game open. Controller detection and battery availability depend on the driver.
+Emulators suspend while the Guide is open. ○ or B returns to play, and Close game asks for confirmation. **Pause PC games first** because they keep running and may receive input. B hides Couchbox again. Stop tracking leaves the PC game open. Controller detection and battery availability depend on the driver.
 
-Cinematic Home reads IGDB artwork, cached Steam library backgrounds and logos. For a ROM called `Orbit.iso`, place `Orbit.hero.jpg` and `Orbit.logo.png` next to it and rescan. PNG, JPG, JPEG and WebP work. Without a logo the title is rendered as text. Without a background Couchbox uses a built-in illustration.
+Cinematic Home reads IGDB artwork, cached Steam library backgrounds and logos. New IGDB lookups request high-resolution backgrounds first, then fall back to 1080p. Use Refresh game info for existing titles. Image detail depends on the source. For a ROM called `Orbit.iso`, place `Orbit.hero.jpg` and `Orbit.logo.png` next to it and rescan. PNG, JPG, JPEG and WebP work. Without a logo the title is rendered as text. Without a background Couchbox uses a blue wave drawn at the current resolution.
 
 ## PC games and downloads
 
@@ -156,7 +164,7 @@ A confirmation prompt would sit behind Couchbox's closing screen; after 12 secon
 | Switch | Ryujinx / Eden / Citron | full screen flag | In the emulator |
 | Retro systems | RetroArch | `-f -L core` | Core options |
 
-The "TV output mode" setting works for every emulator because it changes the Windows display mode, not the emulator.
+In Game info, **Emulator output > Desktop default** leaves the desktop resolution and refresh rate alone. An override applies temporarily to the chosen display while the emulator runs. Couchbox requests the saved Windows mode again on suspension or exit. Each game keeps separate overrides for the monitor and TV. Older single-screen overrides still apply to the primary display until you select a new value for that screen. Internal rendering resolution remains an emulator setting.
 
 Command lines can be changed in `%APPDATA%\Couchbox\config.json` under `emulators.<id>.args` (placeholders `{rom}`, `{core}`, `{scale}`, `{romdir}`).
 

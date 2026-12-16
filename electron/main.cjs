@@ -12,6 +12,7 @@ const { Profiles } = require('./profiles.cjs');
 const { SaveManager } = require('./saves.cjs');
 const { NasSync } = require('./nas.cjs');
 
+const { selectedDisplay, displayState, outputTarget, positionWindow } = require('./displays.cjs');
 const { stores, locations, scanStores, steamApps } = require('./stores.cjs');
 const { PcSession } = require('./pc-session.cjs');
 
@@ -62,6 +63,7 @@ function cover({ phase, gameId }) {
 function bringToFront() {
   if (!win) return;
   if (win.isMinimized()) win.restore();
+  if (!isDev) positionWindow(win, selectedDisplay(screen, config.data.displayId), true);
   win.show();
   win.setAlwaysOnTop(true, 'screen-saver');
   win.focus();
@@ -107,6 +109,7 @@ function fullState() {
   for (const store of stores) systems.push({ ...store, emulator: '', folder: '', installed: library.data.games.some(g => g.system === store.id) });
   return {
     config: config.data,
+    ...displayState(screen, config.data.displayId),
     systems,
     emulators: emus,
     games: library.data.games.map(gameView),
@@ -304,7 +307,7 @@ function startXInput() {
 // ---------- window ----------
 
 function createWindow() {
-  const { bounds } = screen.getPrimaryDisplay();
+  const { bounds } = selectedDisplay(screen, config.data.displayId);
   win = new BrowserWindow({
     ...bounds,
     fullscreen: !isDev,
@@ -318,7 +321,22 @@ function createWindow() {
   if (isDev) win.loadURL('http://localhost:5173');
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.on('closed', () => { win = null; });
+  let timer;
+  const changed = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!win) return;
+      if (win.isVisible() && !isDev) positionWindow(win, selectedDisplay(screen, config.data.displayId), true);
+      send('displays', displayState(screen, config.data.displayId));
+    }, 350);
+  };
+  const events = ['display-added', 'display-removed', 'display-metrics-changed'];
+  for (const event of events) screen.on(event, changed);
+  win.on('closed', () => {
+    clearTimeout(timer);
+    for (const event of events) screen.off(event, changed);
+    win = null;
+  });
 }
 
 app.on('second-instance', bringToFront);
@@ -353,6 +371,7 @@ app.whenReady().then(() => {
     helpersDir,
     dataDir: dir,
     onChange: pushSessions,
+    target: () => outputTarget(screen, config.data.displayId),
     onCover: cover,
     beforeLaunch: (emuId, exe) => {
       if (!managedSaves()) return '';
@@ -395,6 +414,14 @@ app.whenReady().then(() => {
   powerSaveBlocker.start('prevent-display-sleep');
 
   createWindow();
+  globalShortcut.register('CommandOrControl+Alt+D', () => {
+    if (!win?.isVisible() || covering || pc.current || launcher.active()) return;
+    const displays = screen.getAllDisplays();
+    if (displays.length < 2) return;
+    const current = selectedDisplay(screen, config.data.displayId);
+    selectScreen(displays[(displays.findIndex(d => d.id === current.id) + 1) % displays.length].id);
+    send('state', fullState());
+  });
   globalShortcut.register('CommandOrControl+Alt+G', () => guideAction('toggle'));
   // Show the startup animation before scanning drives or connecting to a NAS.
   win.webContents.once('did-finish-load', () => {
@@ -446,7 +473,18 @@ ipcMain.handle('meta:fetch', async (_e, id) => {
   return gameView(g);
 });
 
+function selectScreen(id) {
+  if (id != null && !screen.getAllDisplays().some(d => d.id === id)) throw Error('Display disconnected');
+  positionWindow(win, selectedDisplay(screen, id), !isDev);
+  config.data.displayId = id;
+  config.save();
+}
+
 ipcMain.handle('config:save', (_e, patch) => {
+  if ('displayId' in patch) {
+    selectScreen(patch.displayId);
+    return fullState();
+  }
   const wasManaged = managedSaves();
   Object.assign(config.data, patch);
   config.save();

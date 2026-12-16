@@ -109,3 +109,25 @@ test('Steam cache discovery and completion require positive evidence, even after
   assert.equal(game.localLogo, path.join(cache, '13', 'logo', 'en.png'));
   assert.equal(game.localHero, path.join(cache, '13_library_hero.jpg'));
 });
+
+test('background art requests double resolution first and caches the fallback when unavailable', async () => {
+  const { Metadata } = require('../electron/metadata.cjs');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'couchbox-art-'));
+  try {
+    const meta = new Metadata(dir, { data: {}, save() {} });
+    meta.query = async () => [{ id: 1, name: 'Ridge', artworks: [{ image_id: 'backdrop' }] }];
+    const sizes = [];
+    meta.download = async (url, file) => {
+      sizes.push(url.split('/').at(-2));
+      return sizes.length === 1 ? null : path.basename(file);
+    };
+    const game = { id: 'rom', name: 'Ridge' };
+    const credentials = { clientId: 'test', clientSecret: 'test' };
+    assert.equal((await meta.fetch(game, 1, credentials)).hero, 'rom-hero.jpg');
+    await meta.fetch(game, 1, credentials);
+    assert.deepEqual(sizes, ['t_1080p_2x', 't_1080p']);
+    await meta.fetch(game, 1, credentials, true);
+    assert.equal(sizes.length, 3);
+    assert.equal(sizes.at(-1), 't_1080p_2x');
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});

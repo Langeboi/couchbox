@@ -105,7 +105,7 @@ const GLYPHS: Record<string, Record<string, string>> = {
 /** Button prompt that matches the brand of the first connected controller. */
 export function Hint({ btn, label }: { btn: 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'view' | 'menu'; label: string }) {
   const pads = usePads();
-  const brand = pads[0] ? padBrand(pads[0].id) : 'xbox';
+  const brand = pads[0] ? padBrand(pads[0].id) : 'playstation';
   const g = (GLYPHS[brand] || GLYPHS.xbox)[btn];
   return (
     <span className="hint">
@@ -117,6 +117,11 @@ export function Hint({ btn, label }: { btn: 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' 
 
 export function NavIcon({ id }: { id: string }) {
   const p = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  if (id === 'back') return <svg {...p}><path d="M10 5 3 12l7 7M3 12h12q6 0 6 6" /></svg>;
+  if (id === 'volume' || id === 'muted') return <svg {...p}><path d="M3 9h4l5-5v16l-5-5H3z" /><path d={id === 'muted' ? 'M16 9l6 6m0-6-6 6' : 'M16 8q4 4 0 8m3-11q7 7 0 14'} /></svg>;
+  if (id === 'output') return <svg {...p}><path d="M3 14v-2a9 9 0 1 1 18 0v2" /><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg>;
+  if (id === 'home') return <svg {...p}><path d="M2 11 12 3l10 8v10h-7v-7H9v7H2Z"/></svg>;
+  if (id === 'close') return <svg {...p}><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>;
   if (id === 'guide') return <svg {...p}><path d="M3 7h6m4 0h8M3 17h10m4 0h4" /><circle cx="11" cy="7" r="2" /><circle cx="15" cy="17" r="2" /></svg>;
   if (id === 'downloads') return <svg {...p}><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>;
   if (id === 'search') return <svg {...p}><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></svg>;

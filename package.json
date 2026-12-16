@@ -1,7 +1,7 @@
 {
   "name": "couchbox",
   "productName": "Couchbox",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Controller-first living room frontend for PC games and emulators on Windows",
   "main": "electron/main.cjs",
   "license": "MIT",

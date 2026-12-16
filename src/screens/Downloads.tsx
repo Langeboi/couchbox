@@ -51,10 +51,10 @@ function Graph({ points, total }: { points: Sample[]; total: number }) {
       <span>Estimated <b>{seconds > 60 ? Math.ceil(seconds / 60) + ' min' : seconds + ' sec'} left</b></span>
     </div>
     <svg viewBox="0 0 800 160" preserveAspectRatio="none" aria-label="Estimated Steam throughput">
-      <defs><linearGradient id="fill" x2="0" y2="1"><stop stopColor="#73f5cf" stopOpacity=".4"/><stop offset="1" stopColor="#73f5cf" stopOpacity=".02"/></linearGradient></defs>
+      <defs><linearGradient id="fill" x2="0" y2="1"><stop stopColor="#86bfff" stopOpacity=".4"/><stop offset="1" stopColor="#86bfff" stopOpacity=".02"/></linearGradient></defs>
       <path d="M0 16H800M0 63H800M0 110H800M0 157H800" stroke="#ffffff25"/>
       <path d={'M0 156' + path + 'V156Z'} fill="url(#fill)" />
-      <path d={'M0 156' + path} fill="none" stroke="#73f5cf" strokeWidth="3" strokeLinejoin="round"/>
+      <path d={'M0 156' + path} fill="none" stroke="#86bfff" strokeWidth="3" strokeLinejoin="round"/>
     </svg>
     <div className="transfer-line muted"><span>{Math.round(elapsed / 1000)} seconds ago</span><span>Latest sample</span></div>
   </div>;
@@ -145,7 +145,7 @@ export function Downloads({ onClose }: { onClose(): void }) {
 
   return <div className="overlay page downloads">
     <h1 className="page-title">Downloads</h1>
-    <p className="muted">Steam reports progress periodically. Speeds and time remaining are estimates.</p>
+    <p className="muted">Steam and library artwork · Speeds and remaining time are estimates.</p>
     {error && <p role="alert">{error}</p>}
     {!items ? <h2>Checking downloads…</h2> :
       !current ? <div className="empty"><h2>No active downloads reported</h2><p className="muted">Steam updates and Couchbox artwork downloads appear here.</p></div> :
