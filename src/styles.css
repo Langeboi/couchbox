@@ -444,3 +444,22 @@ body { font-family: 'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif;
 .guide-icons svg { width: 2.05rem; height: 2.05rem; stroke-width: 1.6; }
 .guide-icons .focused { background: white; color: #101725; box-shadow: 0 0 2.5rem #9acfff50; }
 .guide .hints { justify-content: center; font-size: 1.1rem; align-items: center; gap: 2rem; }
+
+/* Per-game PC launch preferences */
+.smart-launch { background: #02071480; }
+.smart-launch .side-panel { width: 43rem; padding: 4.5rem 3.5rem; background: linear-gradient(160deg, #162943fa, #050b18fa 78%); }
+.launch-title { font-size: 1.35rem; color: #b6c7df; margin-bottom: 3rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.smart-launch .setting { flex-wrap: nowrap; height: 4rem; margin-bottom: .6rem; padding: 0 1.25rem; font-size: 1.23rem; background: #ffffff09; }
+.smart-launch .setting.focused { background: #f5f8ff; color: #06112a; box-shadow: none; }
+.launch-choice { white-space: pre; overflow: hidden; text-overflow: ellipsis; max-width: 17rem; font-size: 1.1rem; }
+.launch-help { color: #c1d1e8; font-size: 1.12rem; line-height: 1.5; margin: 1.65rem .3rem; min-height: 5.2rem; }
+.launch-controls { padding: 1.7rem .3rem 0; border-top: 1px solid #ffffff2a; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; font-size: 1.05rem; }
+.launch-controls h3 { grid-column: span 2; font-weight: 400; font-size: 1.5rem; margin: 0 0 .4rem; }
+.steam-editor { position: absolute; inset: 0; background: #020714b0; }
+.steam-editor .osk { background: #0b192e; width: 56rem; bottom: 13rem; }
+.steam-editor .osk-field { overflow-wrap: anywhere; }
+.smart-launch [role=alert] { color: #ffc2b3; }
+.steam-editor [role=alert] { position: absolute; bottom: 8rem; width: 100%; text-align: center; font-size: 1.2rem; }
+.launch-splash { isolation: isolate; }
+.launch-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; opacity: .24; }
+.launch-tips { position: absolute; bottom: 4rem; display: flex; align-items: center; gap: 2rem; font-size: 1.15rem; }

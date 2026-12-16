@@ -21,6 +21,12 @@ export function Guide({ state, guide }: { state: AppState; guide: GuideState }) 
     { id: 'output', label: 'Audio output', value: audio?.names[audio.index] || 'Refresh devices',
       press: () => change(audio ? 'next' : 'get'), step: (d: number) => change(d > 0 ? 'next' : 'prev') },
     { id: 'controllers', label: 'Controllers', press: () => setPads(true) },
+    ...(guide.pc && guide.stage === 'playing' ? [
+      { id: 'mouse', label: 'Use controller mouse', value: 'For a missed setup window', press: () => api.guide('assist') },
+    ] : []),
+    ...(guide.pc && guide.stage === 'launcher' ? [
+      { id: 'mouse', label: 'Mark as playing', value: 'Game windows only', press: () => api.guide('play') },
+    ] : []),
     ...(guide.gameId && (guide.pc || state.config.quickResume !== false) ? [
       { id: 'home', label: guide.pc ? 'Stop tracking and go Home' : 'Keep suspended and go Home', press: () => api.guide('home') },
     ] : []),

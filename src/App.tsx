@@ -114,10 +114,15 @@ export function App() {
       {guide && <Guide state={state} guide={guide} />}
       {coverGame && cover && (
         <div className="launch-splash">
+          {coverGame.pc && coverGame.hero && <img className="launch-art" src={coverGame.hero} alt="" />}
           <Cover game={coverGame} system={state.systems.find((s) => s.id === coverGame.system)} size="lg" />
           <p>{cover.phase === 'closing' ? 'Saving and closing' : cover.phase === 'resuming' ? 'Resuming' : 'Starting'} {coverGame.title}</p>
           <span className="spinner" />
-          {cover.phase === 'starting' && <p className="muted small">{coverGame.pc ? 'Quit in the game to return. Hold Back + Start to stop tracking.' : 'Hold Back + Start to return to Couchbox.'}</p>}
+          {cover.phase === 'starting' && <p className="muted small">{coverGame.pc ? 'Hold Back + Start or press Ctrl+Alt+H to return Home.' : 'Hold Back + Start to return to Couchbox.'}</p>}
+          {coverGame.pc && coverGame.settings.launcherMouse !== false && <div className="launch-tips">
+            <span>In the launcher</span><Hint btn="a" label="Click" /><Hint btn="b" label="Right click" />
+            <Hint btn="y" label="Keyboard" /><Hint btn="menu" label="Home" />
+          </div>}
         </div>
       )}
       <div className="toasts">{toasts.map((t) => <div key={t.id} className={`toast toast-${t.kind}`}>{t.text}</div>)}</div>

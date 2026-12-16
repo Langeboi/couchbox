@@ -23,7 +23,7 @@ function demoCovers() {
 function mockApi(): CouchboxApi {
   const sample = [
     ['ps3', 'Ridgeline', 'Cross the northern peaks on foot and retrace the last expedition of a missing cartographer.', 'Adventure'],
-    ['ps2', 'Apex Run', 'Race through the mountain passes of the Italian Alps.', 'Racing'],
+    ['steam', 'Apex Run', 'Race through the mountain passes of the Italian Alps.', 'Racing'],
     ['gc', 'Lumen', 'Lead a forest spirit home through a flooded valley.', 'Platformer'],
     ['ps3', 'Emberfall', 'Return to the citadel before the last fire dies.', 'Role-playing'],
     ['psp', 'Neon Sky', 'Navigate a city of rival couriers after dark.', 'Action'],
@@ -38,7 +38,8 @@ function mockApi(): CouchboxApi {
   const covers = demoCovers().catch(() => []);
   const now = Date.now();
   const games: Game[] = sample.map(([system, title, description, genre], i) => ({
-    id: 'g' + i, system, name: title, title, file: `C:\\ROMs\\${system}\\${title}.iso`,
+    ...(system === 'steam' ? { pc: true, file: 'C:\\Games\\Apex Run' } : { file: `C:\\ROMs\\${system}\\${title}.iso` }),
+    id: 'g' + i, system, name: title, title,
     meta: { found: true, title, description, rating: 91 - i, ratingCount: 120, year: 2013 + i, genres: [genre], developer: 'Studio ' + (i + 1), modes: ['Single player'] },
     cover: null, hero: i === 0 ? './demo/ridgeline.png' : null,
     logo: i === 0 ? './demo/wordmark.svg' : null,
@@ -49,6 +50,7 @@ function mockApi(): CouchboxApi {
   const state: AppState = {
     config: { emulatorRoot: 'C:\\Emulators', romRoot: 'C:\\ROMs', emulators: {}, systems: {}, retroarchCores: '', igdb: { clientId: '', clientSecret: '' }, startOnLogin: true, quitComboMs: 1500, quickResume: true, quickResumeSlots: 3, separateSaves: true, askProfileOnStart: true, nas: { enabled: true, path: '\\\\nas\\games\\couchbox' }, gameSettings: {} },
     systems: [
+      ['steam', 'Steam', '#66c0f4', ''],
       ['ps1', 'PlayStation', '#7f8a99', 'duckstation'], ['ps2', 'PlayStation 2', '#2c3e8c', 'pcsx2'], ['ps3', 'PlayStation 3', '#1d1d1f', 'rpcs3'], ['psp', 'PSP', '#3a3f47', 'ppsspp'],
       ['gc', 'GameCube', '#5b4aa8', 'dolphin'], ['wii', 'Wii', '#9aa3ad', 'dolphin'], ['switch', 'Switch', '#d63a3a', 'ryujinx'], ['snes', 'Super Nintendo', '#6b5fb5', 'retroarch'],
       ['n64', 'Nintendo 64', '#2f8a3b', 'retroarch'], ['dreamcast', 'Dreamcast', '#e8792b', 'retroarch'],
@@ -79,7 +81,7 @@ function mockApi(): CouchboxApi {
       { id: 1, name: 'PC monitor', primary: true, width: 2560, height: 1440, hz: 144 },
       { id: 2, name: 'Living room TV', primary: false, width: 3840, height: 2160, hz: 60 },
     ],
-    platform: 'web', version: '0.5.0-preview',
+    platform: 'web', version: '0.6.0-preview',
   };
   let guide: ((p: GuideState | null) => void) | undefined;
   let open = false;

@@ -14,6 +14,7 @@ const { NasSync } = require('./nas.cjs');
 
 const { selectedDisplay, displayState, outputTarget, positionWindow } = require('./displays.cjs');
 const { stores, locations, scanStores, steamApps } = require('./stores.cjs');
+const { shortcutFor, steamArguments } = require('./smart-launch.cjs');
 const { PcSession } = require('./pc-session.cjs');
 
 let pc, storePaths, scanning, launching = false;
@@ -83,6 +84,7 @@ function gameView(g) {
   const pt = pd.playtime[g.id] || { seconds: 0, lastPlayed: null, sessions: 0 };
   return {
     ...g,
+    launcherSkip: shortcutFor(g),
     title: meta?.found ? meta.title : g.name,
     meta,
     cover: meta?.cover ? `media://cache/${meta.cover}` : g.localArt ? `media://local/${encodeURIComponent(g.localArt)}` : null,
@@ -207,7 +209,8 @@ async function guideAction(action) {
       if (action !== 'toggle' || !win?.webContents || win.webContents.isLoading()) return;
       const active = launcher.active();
       const game = pc.current?.game || active?.game;
-      guide = { gameId: game?.id, pc: !!pc.current };
+      guide = { gameId: game?.id, pc: !!pc.current, stage: pc.current?.stage };
+      if (pc.current) pc.command('pause');
       bringToFront();
       if (active) await launcher.suspend(active.game.id);
       if (guide) send('guide', guide);
@@ -221,7 +224,12 @@ async function guideAction(action) {
     if (previous.pc) {
       if (pc.current?.game.id !== previous.gameId) return;
       if (action === 'home') pc.finish(pc.current);
-      else { win.setAlwaysOnTop(false); win.hide(); }
+      else {
+        win.setAlwaysOnTop(false);
+        win.hide();
+        if (action === 'assist' || action === 'play') pc.command(action);
+        pc.command('resume');
+      }
     } else if (action === 'close' || (action === 'home' && config.data.quickResume === false)) {
       await launcher.close(previous.gameId);
     } else if (action !== 'home') await launcher.resume(previous.gameId);
@@ -366,7 +374,15 @@ app.whenReady().then(() => {
     if (!pc.current && !launcher.active()) { covering = false; bringToFront(); send('cover', { phase: 'done', gameId: game.id }); }
     send('game-ended', { gameId: game.id, seconds: secs, error, game: gameView(game) });
   };
-  pc = new PcSession({ helpersDir, open: url => shell.openExternal(url), onCover: cover, onExit });
+  pc = new PcSession({
+    helpersDir, open: url => shell.openExternal(url), onExit,
+    onHome: () => send('home', {}),
+    target: id => outputTarget(screen, id === 'couchbox' ? config.data.displayId : id).point,
+    onCover: event => {
+      // A late hand-off must not hide an open Guide.
+      if (!guide) cover(event);
+    },
+  });
   launcher = new Launcher({
     helpersDir,
     dataDir: dir,
@@ -422,6 +438,7 @@ app.whenReady().then(() => {
     selectScreen(displays[(displays.findIndex(d => d.id === current.id) + 1) % displays.length].id);
     send('state', fullState());
   });
+  globalShortcut.register('CommandOrControl+Alt+H', () => { if (pc.current) goHome(); });
   globalShortcut.register('CommandOrControl+Alt+G', () => guideAction('toggle'));
   // Show the startup animation before scanning drives or connecting to a NAS.
   win.webContents.once('did-finish-load', () => {
@@ -461,7 +478,7 @@ ipcMain.handle('queue', async (_e, action, id) => {
 });
 ipcMain.handle('audio', (_e, action) => audio.command(action));
 ipcMain.handle('guide:action', (_e, action) => {
-  if (['toggle', 'home', 'close', 'back'].includes(action)) return guideAction(action);
+  if (['toggle', 'home', 'close', 'back', 'assist', 'play'].includes(action)) return guideAction(action);
 });
 ipcMain.handle('updates', (_e, action) => updates(action));
 ipcMain.handle('rescan', () => rescan());
@@ -499,6 +516,7 @@ ipcMain.handle('config:save', (_e, patch) => {
 
 ipcMain.handle('game:settings', (_e, id, settings) => {
   const { favorite, ...rest } = settings;
+  if ('steamArgs' in rest) rest.steamArgs = steamArguments(rest.steamArgs);
   if (favorite !== undefined) {
     const pd = profiles.current();
     pd.data.favorites = pd.data.favorites.filter((x) => x !== id);
@@ -520,7 +538,7 @@ ipcMain.handle('game:launch', async (_e, id) => {
   launching = true;
   try {
     if (g.pc) {
-      await pc.launch(g, profiles.activeId);
+      await pc.launch(g, profiles.activeId, config.data.gameSettings[g.id]);
       return { ok: true };
     }
     const r = await launcher.launch(config.data, g, profiles.activeId);

@@ -117,6 +117,7 @@ export function Hint({ btn, label }: { btn: 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' 
 
 export function NavIcon({ id }: { id: string }) {
   const p = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  if (id === 'mouse') return <svg {...p}><path d="M5 3l15 10-7 1-3 7z"/></svg>;
   if (id === 'back') return <svg {...p}><path d="M10 5 3 12l7 7M3 12h12q6 0 6 6" /></svg>;
   if (id === 'volume' || id === 'muted') return <svg {...p}><path d="M3 9h4l5-5v16l-5-5H3z" /><path d={id === 'muted' ? 'M16 9l6 6m0-6-6 6' : 'M16 8q4 4 0 8m3-11q7 7 0 14'} /></svg>;
   if (id === 'output') return <svg {...p}><path d="M3 14v-2a9 9 0 1 1 18 0v2" /><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg>;

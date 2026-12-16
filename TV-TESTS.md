@@ -41,3 +41,15 @@ Proposed test plan for Windows 11. The physical Windows and controller checks ar
 - **Guide** — open from a fullscreen emulator, mute and unmute at low volume, switch between the TV and headset, inspect Controllers and return to play. Repeat with a paused PC game. Check that the PC game stays open. Confirm Back + Start still returns Home.
 - **Downloads** — observe Steam bytes and throughput across pause, resume, install and completion. Interrupt a drive connection and check for false completion notices. Pause the artwork batch, prioritize another game, resume, then cancel with confirmation.
 - **Updates** — on a test PC install a previous compatible build and publish a newer test release in a test repository configured in the build. Verify download progress and that closing the app alone never installs it. With an emulator suspended verify restart is refused. Finish the game and confirm restart. Verify the upgraded version, settings, library and saves.
+
+## 0.6.0 Smart Launch on Windows
+
+Use a test title with a settings launcher, a windowed game and a game that opens directly in fullscreen. Keep a keyboard nearby. If Steam Input already emulates a mouse, disable one of the two mappings for the test.
+
+1. In Game info, choose Smart Launch. Switch Startup to Show launcher, choose a specific display and restart Couchbox. Verify those choices persist for that game alone.
+2. Launch from Steam with a supported automatic skip option. Confirm the client's launch prompt if present. Repeat with Show launcher. Verify the setup screen is reachable, including when a second monitor is connected. Test adding and clearing a supported Steam flag. Check that Epic and EA launch through their own clients.
+3. On XInput and then a Sony pad, move the pointer with the left stick, scroll with the right, and test both clicks. Open the Windows keyboard with △ / Y. Type into a harmless field and close the keyboard. Switch to an unrelated window and verify the pad cannot click it. Test a disconnected controller and re-pair.
+4. Leave the setup screen open for two minutes. Start the game, allowing a gap of more than five seconds. Verify the mouse mapping stops, the game has focus and launcher time is excluded. Confirm playtime survives Alt+Tab. Exit normally and verify Home returns even if the launcher stays open.
+5. In a windowed game, open the Guide and select Use controller mouse. Confirm □ / X or Guide > Mark as playing ends the mapping. Return with Options / Menu during launcher mode. Verify the launcher stays open. Check Ctrl+Alt+H as a keyboard fallback.
+6. Try Follow Couchbox, Game default, and individual 4K and 1440p screens. Test borderless fullscreen on a supported windowed game. Check that Windows primary display and desktop resolution remain unchanged.
+7. With the game client signed out, check that sign-in and other required prompts remain accessible. Cancel the launch and verify Home recovery. Check that an elevated dialog is never clicked automatically.

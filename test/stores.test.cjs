@@ -78,9 +78,9 @@ test('one hand-off, one return and no duplicate launches', async () => {
   const { pc, events, observer, game } = harness();
   await pc.launch(game, 'profile');
   await assert.rejects(pc.launch(game, 'profile'));
-  observer.stdout.emit('data', 'ready');
+  observer.stdout.emit('data', 'playing\n');
   observer.exitCode = 0;
-  observer.emit('exit');
+  observer.emit('close');
   observer.emit('error');
   assert.deepEqual(events, ['starting', 'ready', 'exit']);
   assert.equal(pc.current, null);
@@ -90,8 +90,8 @@ test('returning Home early cancels stale callbacks and only stops the observer',
   const { pc, events, observer, game } = harness();
   await pc.launch(game, 'profile');
   pc.finish(pc.current);
-  observer.stdout.emit('data', 'ready');
-  observer.emit('exit');
+  observer.stdout.emit('data', 'playing\n');
+  observer.emit('close');
   assert.deepEqual(events, ['starting', 'stop', 'exit']);
 });
 
@@ -102,7 +102,7 @@ test('failed protocol and missing game windows restore the dashboard', async () 
   const { pc, events, observer, game } = harness();
   await pc.launch(game, 'profile');
   observer.exitCode = 0;
-  observer.emit('exit');
+  observer.emit('close');
   assert.match(events.at(-1), /No game window/);
   assert.equal(pc.current, null);
 });

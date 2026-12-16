@@ -1,3 +1,4 @@
+import { SmartLaunch } from './SmartLaunch';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppState, DisplayMode, Game, GameSettings } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
@@ -36,6 +37,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
   const tint = useCoverColor(game.cover, sys?.color || '#3a3d44');
   const [modes, setModes] = useState<DisplayMode[]>([]);
   const [focus, setFocus] = useState(0);
+  const [smart, setSmart] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const display = state.displays.find(d => d.id === state.activeDisplay);
@@ -110,7 +112,10 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
   ];
 
   if (game.pc) {
-    rows.splice(1, 4, { id: 'store', label: 'Launcher', value: sys?.name, hint: 'Quit inside the game to return. Quick Resume is for emulators.' });
+    rows.splice(1, 4,
+      { id: 'smart', label: 'Smart Launch', value: (s.launcherMode === 'show' ? 'Show launcher' : game.launcherSkip ? 'Skip launcher' : 'Automatic') + '  ›',
+        hint: 'Startup windows, controller mouse and display', press: () => setSmart(true) },
+      { id: 'store', label: 'Launcher', value: sys?.name, hint: 'Quit inside the game to return. Quick Resume is for emulators.' });
   }
 
   useLayer((a) => {
@@ -120,7 +125,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
     else if ((a === 'left' || a === 'right') && rows[focus].cycle) { sound.move(); rows[focus].cycle!(a === 'right' ? 1 : -1); }
     else if (a === 'confirm') { const r = rows[focus]; if (r.press) { sound.confirm(); r.press(); } else if (r.cycle) { sound.move(); r.cycle(1); } }
     else if (a === 'menu') { /* swallow: power menu only from home */ }
-  });
+  }, !smart);
 
   const meta = game.meta;
   return (
@@ -163,6 +168,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
         <Hint btn="a" label="Select" />
         <Hint btn="b" label="Back" />
       </footer>
+      {smart && <SmartLaunch state={state} game={game} save={save} onClose={() => setSmart(false)} />}
     </div>
   );
 }

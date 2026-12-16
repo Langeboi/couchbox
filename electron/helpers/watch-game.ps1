@@ -1,20 +1,10 @@
-# Store URLs return immediately. Follow windows in the install directory across
-# bootstrapper hand-offs, without suspending or terminating a launcher or game.
-param([Parameter(Mandatory=$true)][string]$Folder)
+param(
+  [Parameter(Mandatory=$true)][string]$Folder,
+  [ValidateSet('steam','ea','epic')][string]$Store,
+  [string]$Target = 'none',
+  [int]$ShowLauncher = 0, [int]$Mouse = 1, [int]$Borderless = 0
+)
+$ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath($Folder).TrimEnd('\') + '\'
-$deadline = [DateTime]::UtcNow.AddSeconds(90)
-$seen = $false
-while ([DateTime]::UtcNow -lt $deadline) {
-  $game = Get-Process -ErrorAction SilentlyContinue | Where-Object {
-    $_.MainWindowHandle -ne 0 -and $_.Path -and $_.Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)
-  } | Select-Object -First 1
-  if ($game) {
-    if (!$seen) {
-      [Console]::Out.WriteLine('ready')
-      [Console]::Out.Flush()
-      $seen = $true
-    }
-    $deadline = [DateTime]::UtcNow.AddSeconds(5)
-  }
-  Start-Sleep -Milliseconds 1000
-}
+Add-Type -Path (Join-Path $PSScriptRoot 'SmartLaunch.cs')
+[SmartLaunch.Watcher]::Run($root, $Store, $Target, ($ShowLauncher -eq 1), ($Mouse -eq 1), ($Borderless -eq 1))

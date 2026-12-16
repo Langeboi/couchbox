@@ -18,7 +18,7 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
 
 ## Install and start
 
-Run `Couchbox-Setup-0.5.0.exe` on Windows x64. This build is unsigned. Close older copies first. It shares configuration, profiles and caches in `%APPDATA%\Couchbox` with earlier builds. Back up that directory before testing.
+Run `Couchbox-Setup-0.6.0.exe` on Windows x64. This build is unsigned. Close older copies first. It shares configuration, profiles and caches in `%APPDATA%\Couchbox` with earlier builds. Back up that directory before testing.
 
 Couchbox runs fullscreen at sign-in by default on a fresh installer setup. Check **Settings > Start Couchbox when Windows starts** if you used an earlier build. This leaves your Windows account and desktop settings alone. Press any mapped button to skip the boot animation or disable it in Settings. The animation also respects reduced motion.
 
@@ -58,7 +58,43 @@ With Couchbox closed, merge this property into `%APPDATA%\Couchbox\config.json`,
 }
 ```
 
-PC games open through their launcher. Quit inside the game to return. Couchbox looks for a visible window under the installation folder, reveals the launcher after eight seconds if needed, and stops waiting after 90 seconds. It allows five seconds for hand-offs between game windows. External executables, elevated processes and unusually slow launches may evade detection. Hold **Back + Start** on an XInput pad to stop tracking and return without closing the game. PC games use their own saves and launcher accounts. Quick Resume, per-profile save redirection and TV output switching apply to emulators.
+### Smart Launch for PC games
+
+Open a PC game's **Game info** with **□ / X** or **O**, then select **Smart Launch**. Changes are saved for that title on this PC. Select **Play** to use them on the next launch. Games keep their own saves and launcher accounts. Quick Resume, per-profile save redirection and temporary desktop mode changes apply to emulators.
+
+- **Startup** keeps the artwork visible while the game starts and reveals detected setup windows. For the Steam versions of Cyberpunk 2077 and The Witcher 3, Couchbox requests `--launcher-skip`. For Baldur's Gate 3 it requests `--skip-launcher`. Steam can ask for confirmation, and game updates can change which flags work. Choose **Show launcher** to omit the automatic flag and reveal the first windowed setup screen. This cannot force a game to provide a launcher it no longer has.
+- **Controller mouse** defaults to Automatic. Turn it off if Steam Input or another utility already maps your pad to a mouse.
+- **Preferred display** defaults to the game's choice. Choose **Follow Couchbox** or a specific monitor to request that location for the game's own setup and play windows. An unavailable display falls back to the primary display. Store clients retain their own placement.
+- **Borderless fullscreen** is optional. It requests a borderless window sized to the monitor after gameplay is detected. Some games override or remember window changes. Exclusive fullscreen, elevated games and protected windows can ignore these requests.
+- **Steam launch options** accepts up to 200 characters of simple game flags, for example `-windowed -width 2560`, when supported by the game. Clear and save to remove them. Custom flags are still passed in Show launcher mode. Keep conflicting options out of the game's Steam properties. Configure EA and Epic arguments in their clients. Couchbox always opens these games through the store and never accepts a custom command or executable here.
+
+#### Controller mouse
+
+The Windows helper looks for an XInput controller first, then a Sony controller exposed by the Windows joystick driver. The first compatible controller handles mouse mode. Support varies by driver and connection. The keyboard button opens the Windows on-screen keyboard. Move and click with the controller to type, then close that keyboard when finished.
+
+| In a recognized launcher | Action |
+| --- | --- |
+| Left stick / right stick | Move the pointer / scroll |
+| ✕ / A | Left click |
+| ○ / B | Right click |
+| △ / Y | Open the Windows keyboard |
+| □ / X | Mark this game window as playing and end mouse mode |
+| Options / Menu | Return Home and leave the launcher running |
+
+Mouse clicks are limited to the active launcher and Windows keyboard. You still handle sign-in, updates, consent and purchase prompts. Some dialogs, including Windows elevation prompts, may require a physical keyboard or mouse. Couchbox does not intercept game input, so a launcher with native pad support may also react to the same button.
+
+If Couchbox mistakes a setup window for the game, open **Guide** with the XInput Guide button or **Ctrl+Alt+G** and choose **Use controller mouse**. That corrects the current window and restarts the play timer when the game appears. If the opposite happens, use **Mark as playing** in the Guide or press **□ / X** in the launcher. Store windows cannot be marked as gameplay. Press **Ctrl+Alt+H** or hold **Back + Start** on XInput to stop tracking and return without closing the game.
+
+#### What the observer tracks
+
+Couchbox watches visible windows in the installation folder and recognizes common store prompts. It uses window size, class, title, process name and time on screen to distinguish a splash, setup window and game. If it cannot identify a prompt, the startup artwork steps aside after eight seconds. Show launcher shortens that fallback to 1.5 seconds. After a setup window disappears, the observer allows 45 seconds for the game to take over. If no window appears at all it stops waiting after 90 seconds. Foreground store prompts can extend that wait.
+
+Playtime starts when the game window is detected. A minimized game remains tracked. After the game window disappears, the observer waits six seconds for a replacement window, then returns to Couchbox even if the original launcher remains. A long loading gap, a different installation directory or a custom launcher can defeat detection. The observer never closes a PC game or store.
+
+For development, run `npm test`, `npm run build` and `pwsh -NoProfile -File test/smart-launch.ps1`. The latter runs simulated windows against the C# tracker. Use the [TV checklist](TV-TESTS.md) to verify native behavior.
+
+
+### Downloads
 
 Choose the **down arrow** in the top bar. Up/down moves through the queue and LT/RT jumps six places. B returns.
 
