@@ -30,10 +30,11 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
 
   const saveCfg = async (patch: Partial<Config>) => onState(await api.saveConfig(patch));
 
-  useEffect(() => api.onMetaProgress((p) => setProgress(`Fetching game info ${p.done}/${p.total}: ${p.game.title}`)), []);
+  useEffect(() => api.onMetaProgress((p) => setProgress(p.done === p.total ? null : `Fetching game info ${p.done}/${p.total}: ${p.game.title}`)), []);
 
   const rows: Row[] = [
     { kind: 'header', label: 'Library' },
+    { kind: 'text', id: 'steamRoot', label: 'Steam folder', value: cfg.steamRoot || '', placeholder: 'Automatic · folder containing Steam.exe', save: v => saveCfg({ steamRoot: v.trim() }) },
     { kind: 'text', id: 'romRoot', label: 'Games folder', value: cfg.romRoot, save: (v) => saveCfg({ romRoot: v }) },
     { kind: 'text', id: 'emulatorRoot', label: 'Emulators folder', value: cfg.emulatorRoot, save: (v) => saveCfg({ emulatorRoot: v }) },
     {
@@ -41,6 +42,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
       run: async () => { const s = await api.rescan(); onState(s); toast(`Found ${s.games.length} games`); },
     },
     { kind: 'header', label: 'Game info (IGDB)' },
+    { kind: 'toggle', id: 'autoMetadata', label: 'Automatically fetch missing info and artwork', value: cfg.autoMetadata !== false, hint: 'Search IGDB on startup and rescan', save: v => saveCfg({ autoMetadata: v }) },
     { kind: 'text', id: 'igdbId', label: 'Twitch client ID', value: cfg.igdb.clientId, placeholder: 'From dev.twitch.tv/console', save: (v) => saveCfg({ igdb: { ...cfg.igdb, clientId: v.trim() } }) },
     { kind: 'text', id: 'igdbSecret', label: 'Twitch client secret', value: cfg.igdb.clientSecret, secret: true, save: (v) => saveCfg({ igdb: { ...cfg.igdb, clientSecret: v.trim() } }) },
     {

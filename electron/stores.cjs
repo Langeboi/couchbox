@@ -1,0 +1,120 @@
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+
+const stores = [
+  { id: 'steam', name: 'Steam', color: '#66c0f4' },
+  { id: 'epic', name: 'Epic Games', color: '#b8b8ba' },
+  { id: 'ea', name: 'EA app', color: '#ff684d' },
+];
+
+// Never execute a manifest's command line or open a URL supplied by the renderer.
+function launchUrl({ system, appId }) {
+  if (system === 'steam' && /^\d+$/.test(appId)) return 'steam://rungameid/' + appId;
+  if (system === 'epic' && /^[\w.-]+$/.test(appId))
+    return 'com.epicgames.launcher://apps/' + appId + '?action=launch&silent=true';
+  if (system === 'ea' && /^[\w.:-]+$/.test(appId))
+    return 'origin2://game/launch?offerIds=' + encodeURIComponent(appId);
+  throw new Error('Invalid launcher or game ID. Try rescanning.');
+}
+
+async function read(file) {
+  try { return (await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''); } catch { return ''; }
+}
+async function files(dir) {
+  try { return await fs.readdir(dir); } catch { return []; }
+}
+async function directory(dir) {
+  try { return path.isAbsolute(dir) && (await fs.stat(dir)).isDirectory(); } catch { return false; }
+}
+
+function registry(helpersDir) {
+  return new Promise(resolve => {
+    execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(helpersDir, 'stores.ps1')],
+      { windowsHide: true, timeout: 8000 }, (err, stdout) => {
+        try { resolve(err ? {} : JSON.parse(stdout)); } catch { resolve({}); }
+      });
+  });
+}
+
+async function locations(helpersDir, config) {
+  const reg = await registry(helpersDir);
+  return {
+    steam: config.steamRoot || reg.steam || path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam'),
+    epic: path.join(process.env.ProgramData || 'C:\\ProgramData', 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests'),
+    ea: [...(reg.ea || []), ...(Array.isArray(config.eaGames) ? config.eaGames : [])],
+  };
+}
+
+// Extract quoted scalar pairs only. Steam escapes backslashes in library paths.
+function pairs(text) {
+  return [...text.matchAll(/"([^"\r\n]+)"\s*"((?:\\.|[^"\\])*)"/g)]
+    .map(([, key, value]) => [key.toLowerCase(), value.replace(/\\(["\\])/g, '$1')]);
+}
+
+async function steamApps(root, transfersOnly = false) {
+  const folders = pairs(await read(path.join(root, 'steamapps', 'libraryfolders.vdf')));
+  const libraries = new Set([root, ...folders.filter(([k,v]) => (k === 'path' || /^\d+$/.test(k)) && path.isAbsolute(v)).map(([,v]) => v)]);
+  const result = new Map();
+  for (const dir of libraries) {
+    const apps = path.join(dir, 'steamapps');
+    const names = (await files(apps)).filter(n => /^appmanifest_\d+\.acf$/i.test(n));
+    // Bound file concurrency even on a large library.
+    for (let i = 0; i < names.length; i += 16) {
+      await Promise.all(names.slice(i, i + 16).map(async filename => {
+        const a = Object.fromEntries(pairs(await read(path.join(apps, filename))));
+        if (!a.name || filename.toLowerCase() !== 'appmanifest_' + a.appid + '.acf' || a.appid === '228980') return;
+        const flags = Number(a.stateflags);
+        if (transfersOnly) {
+          const transfer = steamTransfer(a, flags);
+          if (transfer) result.set(a.appid, transfer);
+          return;
+        }
+        if (!(flags & 4) || !a.installdir || /[\\/:]/.test(a.installdir) || /^\.+$/.test(a.installdir)) return;
+        const file = path.join(apps, 'common', a.installdir);
+        if (!(await directory(file))) return;
+        const cache = path.join(root, 'appcache', 'librarycache');
+        const art = [path.join(cache, a.appid, 'library_600x900.jpg'), path.join(cache, a.appid + '_library_600x900.jpg')];
+        const localArt = await fs.access(art[0]).then(() => art[0], () => fs.access(art[1]).then(() => art[1], () => null));
+        result.set(a.appid, { system: 'steam', appId: a.appid, name: a.name, file, localArt });
+      }));
+    }
+  }
+  return [...result.values()];
+}
+
+function steamTransfer(a, flags) {
+  const phase = flags & 512 ? 'Paused' : flags & 131072 ? 'Verifying' :
+    flags & 262144 ? 'Installing' : flags & 524288 ? 'Preallocating' :
+    flags & 1048576 ? 'Downloading' : flags & 2097152 ? 'Staging' :
+    flags & 4194304 ? 'Committing' : flags & 256 ? 'Updating' : null;
+  if (!phase) return null;
+  const total = Number(a.bytestodownload);
+  const done = Number(a.bytesdownloaded);
+  const known = Number.isSafeInteger(total) && total > 0 && Number.isSafeInteger(done) && done >= 0 && done <= total;
+  return { id: 'steam-' + a.appid, name: a.name, phase, total: known ? total : null, done: known ? done : null };
+}
+
+async function scanStores({ steam, epic, ea }) {
+  const games = await steamApps(steam);
+  for (const item of await files(epic)) {
+    if (!/\.item$/i.test(item)) continue;
+    let m;
+    try { m = JSON.parse(await read(path.join(epic, item))); } catch { continue; }
+    if (!m?.LaunchExecutable || m.bIsIncompleteInstall || m.bIsApplication === false || m.bIsDLC || m.bIsExecutable === false) continue;
+    games.push({ system: 'epic', appId: m.AppName, name: m.DisplayName, file: m.InstallLocation });
+  }
+  for (const g of ea) {
+    if (g) games.push({ system: 'ea', appId: g.offerId, name: g.name, file: g.folder });
+  }
+  const unique = new Map();
+  for (const g of games) {
+    if (typeof g.name !== 'string' || !g.name.trim() || typeof g.appId !== 'string' || !(await directory(g.file))) continue;
+    try { launchUrl(g); } catch { continue; }
+    const id = g.system + '-' + g.appId.replaceAll(':', '~');
+    unique.set(id, { ...g, id, pc: true });
+  }
+  return [...unique.values()];
+}
+
+module.exports = { stores, locations, scanStores, steamApps, launchUrl };

@@ -86,6 +86,7 @@ function mockApi(): CouchboxApi {
   const noop = () => () => {};
   return {
     state: async () => state,
+    downloads: async () => [],
     rescan: async () => state,
     fetchAllMetadata: async () => ({ ok: false, error: 'Preview mode: metadata needs the desktop app.' }),
     fetchMetadata: async (id) => state.games.find((g) => g.id === id) || null,

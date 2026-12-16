@@ -20,7 +20,7 @@ interface Props {
   onLaunch(g: Game): void;
   onCloseGame(g: Game): void;
   onToggleFavorite(g: Game): void;
-  onNav(screen: 'controllers' | 'settings' | 'power' | 'profiles'): void;
+  onNav(screen: 'downloads' | 'controllers' | 'settings' | 'power' | 'profiles'): void;
 }
 
 const GRID_COLS = 7;
@@ -50,6 +50,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
   const navTabs: Tab[] = [
     { id: 'profiles', label: 'Profiles', kind: 'nav' },
     { id: 'search', label: 'Search', kind: 'nav' },
+    { id: 'downloads', label: 'Downloads', kind: 'nav' },
     { id: 'controllers', label: 'Controllers', kind: 'nav' },
     { id: 'settings', label: 'Settings', kind: 'nav' },
     { id: 'power', label: 'Power', kind: 'nav' },
@@ -58,11 +59,17 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
 
   const [shelf, setShelf] = useState('recent');
   const [tabIdx, setTabIdx] = useState(0);
+  const tabsRef = useRef<HTMLElement>(null);
   const [zone, setZone] = useState<Zone>('shelf');
   const [idx, setIdx] = useState(0);
+  const [selectedId, setSelectedId] = useState<string>();
   const [actionIdx, setActionIdx] = useState(0);
   useEffect(() => { if (!tabs.some((t) => t.id === shelf)) setShelf('recent'); }, [tabs, shelf]);
 
+  useEffect(() => {
+    const current = zone === 'tabs' ? tabIdx : tabs.findIndex(t => t.id === shelf);
+    tabsRef.current?.children[current]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [shelf, tabIdx, zone, tabs]);
   const games = useMemo(() => {
     let g = state.games;
     if (query) g = searchGames(g, query, state.systems);
@@ -78,9 +85,15 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
     return sortGames(g, sort, state.systems);
   }, [state.games, state.sessions, state.systems, shelf, sort, query]);
 
-  const clampIdx = Math.max(0, Math.min(idx, games.length - 1));
+  // A metadata refresh or playtime update can reorder the shelf mid-session.
+  const selectedIndex = selectedId ? games.findIndex(g => g.id === selectedId) : -1;
+  const clampIdx = selectedIndex >= 0 ? selectedIndex : Math.max(0, Math.min(idx, games.length - 1));
   const game = games[clampIdx];
-  useEffect(() => { if (idx !== clampIdx) setIdx(clampIdx); }, [idx, clampIdx]);
+  useEffect(() => {
+    setSelectedId(game?.id);
+    setIdx(clampIdx);
+  }, [clampIdx, game?.id]);
+  const moveTo = (i: number) => { setSelectedId(undefined); setIdx(i); };
 
   const session = game ? sessionById.get(game.id) : undefined;
   const actions = game ? [
@@ -90,9 +103,9 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
     { id: 'fav', label: game.settings.favorite ? '★ Favorite' : '☆ Favorite' },
   ] : [];
 
-  const switchShelf = (id: string) => { setShelf(id); setIdx(0); setQuery(''); };
+  const switchShelf = (id: string) => { setShelf(id); moveTo(0); setQuery(''); };
 
-  const startSearch = useCallback(() => { sound.confirm(); setSearching(true); setZone('shelf'); setIdx(0); }, []);
+  const startSearch = useCallback(() => { sound.confirm(); setSearching(true); setZone('shelf'); moveTo(0); }, []);
 
   const jump = (dir: 1 | -1) => {
     if (!games.length) return;
@@ -105,10 +118,10 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
         while (i > 0 && letterOf(games[i - 1]) === cur) i--;
         if (i > 0) { i--; const l = letterOf(games[i]); while (i > 0 && letterOf(games[i - 1]) === l) i--; }
       }
-      setIdx(i);
+      moveTo(i);
     } else {
       const step = view === 'grid' ? GRID_COLS * 3 : 8;
-      setIdx(Math.max(0, Math.min(games.length - 1, clampIdx + dir * step)));
+      moveTo(Math.max(0, Math.min(games.length - 1, clampIdx + dir * step)));
     }
     sound.move();
   };
@@ -124,7 +137,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
       return;
     }
     if (a === 'pageUp' || a === 'pageDown') return jump(a === 'pageDown' ? 1 : -1);
-    if (a === 'back' && query) { sound.back(); setQuery(''); setIdx(0); return; }
+    if (a === 'back' && query) { sound.back(); setQuery(''); moveTo(0); return; }
 
     if (zone === 'tabs') {
       if (a === 'left' || a === 'right') {
@@ -133,23 +146,24 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
       } else if (a === 'down' || a === 'back') { if (games.length) { sound.move(); setZone('shelf'); } }
       else if (a === 'confirm') {
         const t = allTabs[tabIdx];
+        if (!t) return;
         if (t.id === 'search') return startSearch();
         sound.confirm();
-        if (t.kind === 'nav') onNav(t.id as 'controllers' | 'settings' | 'power' | 'profiles');
+        if (t.kind === 'nav') onNav(t.id as 'downloads' | 'controllers' | 'settings' | 'power' | 'profiles');
         else setZone('shelf');
       }
       return;
     }
     if (zone === 'shelf') {
       const cols = view === 'grid' ? GRID_COLS : games.length;
-      if (a === 'left' && clampIdx > 0) { sound.move(); setIdx(clampIdx - 1); }
-      else if (a === 'right' && clampIdx < games.length - 1) { sound.move(); setIdx(clampIdx + 1); }
+      if (a === 'left' && clampIdx > 0) { sound.move(); moveTo(clampIdx - 1); }
+      else if (a === 'right' && clampIdx < games.length - 1) { sound.move(); moveTo(clampIdx + 1); }
       else if (a === 'up') {
-        if (view === 'grid' && clampIdx >= cols) { sound.move(); setIdx(clampIdx - cols); }
+        if (view === 'grid' && clampIdx >= cols) { sound.move(); moveTo(clampIdx - cols); }
         else { sound.move(); setZone('tabs'); setTabIdx(Math.max(0, tabs.findIndex((t) => t.id === shelf))); }
       } else if (a === 'down') {
-        if (view === 'grid' && clampIdx + cols < games.length) { sound.move(); setIdx(clampIdx + cols); }
-        else if (view === 'grid' && Math.floor(clampIdx / cols) < Math.floor((games.length - 1) / cols)) { sound.move(); setIdx(games.length - 1); }
+        if (view === 'grid' && clampIdx + cols < games.length) { sound.move(); moveTo(clampIdx + cols); }
+        else if (view === 'grid' && Math.floor(clampIdx / cols) < Math.floor((games.length - 1) / cols)) { sound.move(); moveTo(games.length - 1); }
         else if (game) { sound.move(); setZone('actions'); setActionIdx(0); }
       }
       else if (a === 'confirm' && game) { sound.launch(); onLaunch(game); }
@@ -176,7 +190,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
     const h = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1 || !/[a-z0-9]/i.test(e.key) || 'moqey'.includes(e.key)) return;
       e.preventDefault();
-      setSearching(true); setQuery(e.key.toLowerCase()); setIdx(0); setZone('shelf');
+      setSearching(true); setQuery(e.key.toLowerCase()); moveTo(0); setZone('shelf');
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
@@ -193,7 +207,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
       <Backdrop game={game} color={sys?.color} />
 
       <header className="topbar">
-        <nav className="tabs">
+        <nav className="tabs" ref={tabsRef}>
           {tabs.map((t, i) => (
             <span key={t.id} className={`tab ${shelf === t.id && !query ? 'selected' : ''} ${zone === 'tabs' && tabIdx === i ? 'focused' : ''} ${t.id === 'resume' ? 'tab-resume' : ''}`}>
               {t.id === 'resume' && <span className="resume-dot" />}{t.label}
@@ -210,6 +224,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
           ))}
           {state.config.nas.enabled && <NasIndicator state={state.nas.state} />}
           <PadStatus xpads={state.pads} />
+          <NetworkStatus />
           <Clock />
         </div>
       </header>
@@ -247,7 +262,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
             <span className="muted">{game.playtime.seconds ? `${formatPlaytime(game.playtime.seconds)} played · ${formatAgo(game.playtime.lastPlayed)}` : 'Not played yet'}</span>
           </div>
           {session && <SessionLine s={session} />}
-          <p className="desc">{meta?.description || (meta?.found === false ? 'No description found for this game.' : 'Add IGDB keys in Settings to fetch descriptions, ratings and box art.')}</p>
+          <p className="desc">{meta?.description || (meta?.found === false ? 'No description found for this game.' : 'Game info is available through IGDB in Settings.')}</p>
           <div className="actions">
             {actions.map((a, i) => (
               <span key={a.id} className={`btn ${a.id === 'play' ? 'btn-primary' : ''} ${a.id === 'close' ? 'btn-danger' : ''} ${zone === 'actions' && actionIdx === i ? 'focused' : ''}`}>{a.label}</span>
@@ -266,18 +281,29 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
       </footer>
 
       {searching && (
-        <Keyboard value={query} resultCount={games.length} onChange={(v) => { setQuery(v); setIdx(0); }} onClose={() => { setSearching(false); setZone('shelf'); }} />
+        <Keyboard value={query} resultCount={games.length} onChange={(v) => { setQuery(v); moveTo(0); }} onClose={() => { setSearching(false); setZone('shelf'); }} />
       )}
       {menuOpen && (
         <LibraryMenu
           view={view} sort={sort}
-          onView={setView} onSort={(s) => { setSort(s); setIdx(0); }}
+          onView={setView} onSort={(s) => { setSort(s); moveTo(0); }}
           onSearch={() => { setMenuOpen(false); startSearch(); }}
           onClose={() => setMenuOpen(false)}
         />
       )}
     </div>
   );
+}
+
+function NetworkStatus() {
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
+  }, []);
+  return <span className={online ? 'net-online' : 'net-offline'} title="Network connection">{online ? '● Online' : '○ Offline'}</span>;
 }
 
 function NasIndicator({ state }: { state: string }) {

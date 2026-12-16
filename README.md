@@ -1,6 +1,6 @@
 # Couchbox
 
-A controller-first, full-screen frontend for a Windows PC under the TV. Turn the PC on and Couchbox is what you see: your games across every emulator in one dark grey, console-style interface.
+A controller-first, full-screen frontend for a Windows PC under the TV. Turn the PC on and Couchbox is what you see: your installed PC games and emulator library in one dark grey, console-style interface.
 
 - **One library for all your emulators**: RetroArch, Dolphin, PCSX2, DuckStation, RPCS3, PPSSPP, Cemu, Ryujinx / Eden / Citron, Azahar, melonDS, xemu and Xenia Canary.
 - **Game info**: descriptions, ratings, genres, release year, developer, cover and background art from IGDB, cached locally.
@@ -12,7 +12,35 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
 - **Quick Resume**: hold **Back + Start** (View + Menu, Create + Options) or press Guide to suspend the game in memory and go back to Couchbox. Up to 3 games stay suspended; pick one to continue instantly. RetroArch and DuckStation also save a resume state on close and continue from it next time, even after a reboot.
 - **Profiles**: "Who's playing?" at startup; each profile has its own playtime, favorites and saves.
 - **NAS sync**: saves and playtime for every profile are synced with a NAS folder, with old versions kept.
-- **Boots into Couchbox**: start on sign-in (default) or replace the Windows shell entirely.
+- **Boots into Couchbox**: optionally start on sign-in or replace the Windows shell entirely.
+
+## PC games and downloads (preview)
+
+Extract the entire Windows x64 ZIP to a permanent folder and run `Couchbox.exe`. The ZIP build is unsigned. It uses the same Windows user data as an installed copy. Back up your existing Couchbox data first if you are testing on your main PC. Keep **Start Couchbox when Windows starts** off until you have tested returning from a game and exiting to the desktop.
+
+Sign in to your game launchers and finish any first-run prompts. Couchbox refreshes installed PC games at startup. Use **Settings > Rescan games** after installing or removing games.
+
+| Source | How it works | Limits |
+| --- | --- | --- |
+| Steam | Reads the Steam registry location, libraryfolders.vdf and installed app manifests across libraries. Uses local portrait art when available. | Set the folder containing Steam.exe in Settings if detection fails. Some tools also have manifests. |
+| Epic Games | Reads completed installations from EpicGamesLauncher manifests in ProgramData. | Games without a launch executable in the manifest are skipped. |
+| EA app (experimental) | Looks for Origin Games registry entries with an install directory and uses the EA launch protocol. | Missing or obsolete offer IDs can prevent discovery or launch. For a known offer ID, add an entry like the one below to config.json. |
+
+With Couchbox closed, merge this property into `%APPDATA%\Couchbox\config.json`, substituting your actual title, folder and offer ID.
+
+```json
+{
+  "eaGames": [
+    { "name": "Example", "folder": "D:\\EA Games\\Example", "offerId": "Origin.OFR:12345" }
+  ]
+}
+```
+
+PC games open through their launcher. Quit inside the game to return. Couchbox looks for a visible window under the installation folder, reveals the launcher after eight seconds if needed, and stops waiting after 90 seconds. It allows five seconds for hand-offs between game windows. External executables, elevated processes and unusually slow launches may evade detection. Hold **Back + Start** on an XInput pad to stop tracking and return without closing the game. PC games use their own saves and launcher accounts. Quick Resume, per-profile save redirection and TV output switching apply to emulators.
+
+Choose the **down arrow** in the top bar for Downloads. Use up/down to browse and B to return. This page reads Steam manifest snapshots every two seconds while open, plus Couchbox's IGDB batch progress. Estimates use changes in downloaded bytes and can lag or jump. A completed transfer can still be installing. Manage downloads in the original launcher. Epic and EA progress is unavailable. The network indicator reports OS connectivity, which does not guarantee internet access.
+
+With Twitch credentials configured, missing titles are sent to IGDB automatically on startup and rescan. Turn off **Automatically fetch missing info and artwork** to use manual lookup. Cached results persist locally. For testing, run `npm test` and `npm run build`, then use [the TV checklist](TV-TESTS.md).
 
 ## Controls
 
@@ -46,7 +74,7 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
    PS3 games go in `C:\ROMs\ps3` as extracted folders (`<Game>\PS3_GAME\USRDIR\EBOOT.BIN`). Multi-disc games with an `.m3u` show once. A `.png`/`.jpg` with the same name as the game file is used as its cover when there's no IGDB art.
 3. **Emulators**: install them under `C:\Emulators` (e.g. `C:\Emulators\Dolphin-x64\Dolphin.exe`, `C:\Emulators\PCSX2\pcsx2-qt.exe`) and they're found automatically. Anything elsewhere: set the path in **Settings > Emulators**. For RetroArch systems, install the cores from RetroArch's Online Updater (`mesen`, `snes9x`, `mupen64plus_next`, `gambatte`, `mgba`, `genesis_plus_gx`, `mednafen_saturn`, `flycast`, `fbneo`).
    Configure controllers and BIOS files once in each emulator; Couchbox launches them full screen.
-4. **Game info**: create a free app at [dev.twitch.tv/console](https://dev.twitch.tv/console) (category "Application Integration", OAuth redirect `http://localhost`), and paste the Client ID and a new Client Secret into **Settings > Game info**. Then pick **Download missing game info**.
+4. **Game info**: create a free app at [dev.twitch.tv/console](https://dev.twitch.tv/console) (category "Application Integration", OAuth redirect `http://localhost`), and paste the Client ID and a new Client Secret into **Settings > Game info**. Missing info downloads automatically by default. **Download missing game info** also starts it manually.
 5. **Folders**: change the games and emulators folders in Settings if you use different ones, then **Rescan games**.
 
 ## Booting straight into Couchbox

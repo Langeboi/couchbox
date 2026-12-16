@@ -200,7 +200,7 @@ class Launcher {
     (async () => {
       if (this.win32) await runHelper(this.procScript, ['waitgame', child.pid, 25]);
       else await new Promise((r) => setTimeout(r, 1500));
-      if (this.sessions.get(game.id) !== s) return; // exited while starting
+      if (this.sessions.get(game.id) !== s || s.interrupted || s.state !== 'running') return;
       this.onCover({ phase: 'ready', gameId: game.id });
       if (this.win32) await runHelper(this.procScript, ['front', child.pid]);
     })();
@@ -213,6 +213,7 @@ class Launcher {
     if (!s || s.state !== 'running') return false;
     if (s.activeSince) { s.playedMs += Date.now() - s.activeSince; s.activeSince = null; }
     s.state = 'suspended';
+    s.interrupted = true;
     s.suspendedAt = Date.now();
     this.onChange();
     if (this.win32) await runHelper(this.procScript, ['suspend', s.child.pid]);
@@ -233,6 +234,7 @@ class Launcher {
     this.onCover({ phase: 'resuming', gameId });
     if (this.win32) await runHelper(this.procScript, ['resume', s.child.pid]);
     else s.child.kill('SIGCONT');
+    if (this.sessions.get(gameId) !== s || s.state !== 'running') return null;
     this.onCover({ phase: 'ready', gameId });
     this.onChange();
     return { gameId, resumed: true };

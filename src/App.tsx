@@ -3,6 +3,7 @@ import type { AppState, Game } from './lib/types';
 import { api } from './lib/api';
 import { useLayer } from './lib/useLayer';
 import { sound } from './lib/sound';
+import { Downloads } from './screens/Downloads';
 import { Home } from './screens/Home';
 import { GameDetail } from './screens/GameDetail';
 import { Controllers } from './screens/Controllers';
@@ -10,7 +11,7 @@ import { Settings } from './screens/Settings';
 import { Profiles } from './screens/Profiles';
 import { Cover, Hint } from './components/common';
 
-type Overlay = null | { kind: 'detail'; id: string } | { kind: 'controllers' } | { kind: 'settings' } | { kind: 'power' } | { kind: 'profiles'; startup?: boolean };
+type Overlay = null | { kind: 'downloads' } | { kind: 'detail'; id: string } | { kind: 'controllers' } | { kind: 'settings' } | { kind: 'power' } | { kind: 'profiles'; startup?: boolean };
 interface Toast { id: number; text: string; kind: string }
 
 export function App() {
@@ -41,6 +42,7 @@ export function App() {
       api.onGameEnded((r) => {
         setState((s) => s ? { ...s, games: s.games.map((g) => (g.id === r.gameId ? r.game : g)) } : s);
         if (r.error) toast(`Could not start the game: ${r.error}`, 'error');
+        else if (r.game.pc) toast('Back in Couchbox · ' + r.game.title);
         else if (r.seconds < 10) toast('The game closed right away. Check the emulator path and settings.', 'error');
         else toast(`${r.game.title} closed · ${Math.max(1, Math.round(r.seconds / 60))} min played`);
       }),
@@ -56,12 +58,14 @@ export function App() {
     const existing = state?.sessions.find((s) => s.gameId === g.id);
     if (existing?.state === 'closing') return;
     setCover({ phase: existing ? 'resuming' : 'starting', gameId: g.id });
-    const r = await api.launch(g.id);
+    const r = await api.launch(g.id).catch(() => ({ ok: false, error: 'Could not contact the launcher.' }));
     if (!r.ok) { setCover(null); toast(r.error || 'Could not start the game', 'error'); }
     else if (!window.couchbox) setTimeout(() => setCover(null), 2500); // browser preview
   };
 
   const closeGame = (g: Game) => { api.closeGame(g.id); toast(`Closing ${g.title}…`); };
+
+  useLayer(() => true, !!cover);
 
   if (!state) return <div className="boot"><div className="boot-logo">Couchbox</div></div>;
 
@@ -72,7 +76,7 @@ export function App() {
     <div className="app">
       <Home
         state={state}
-        active={!overlay}
+        active={!overlay && !cover}
         onOpen={(g) => setOverlay({ kind: 'detail', id: g.id })}
         onLaunch={launch}
         onCloseGame={closeGame}
@@ -80,6 +84,7 @@ export function App() {
         onNav={(s) => setOverlay({ kind: s } as Overlay)}
       />
       {detailGame && <GameDetail state={state} game={detailGame} onClose={() => setOverlay(null)} onLaunch={launch} onUpdate={updateGame} toast={toast} />}
+      {overlay?.kind === 'downloads' && <Downloads onClose={() => setOverlay(null)} />}
       {overlay?.kind === 'controllers' && <Controllers state={state} onClose={() => setOverlay(null)} />}
       {overlay?.kind === 'settings' && <Settings state={state} onOpenProfiles={() => setOverlay({ kind: 'profiles' })} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
       {overlay?.kind === 'profiles' && <Profiles state={state} startup={overlay.startup} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
@@ -89,7 +94,7 @@ export function App() {
           <Cover game={coverGame} system={state.systems.find((s) => s.id === coverGame.system)} size="lg" />
           <p>{cover.phase === 'closing' ? 'Saving and closing' : cover.phase === 'resuming' ? 'Resuming' : 'Starting'} {coverGame.title}</p>
           <span className="spinner" />
-          {cover.phase === 'starting' && <p className="muted small">Hold Back + Start any time to come back here. The game waits in Quick Resume.</p>}
+          {cover.phase === 'starting' && <p className="muted small">{coverGame.pc ? 'Quit in the game to return. Hold Back + Start to stop tracking.' : 'Hold Back + Start to return to Couchbox.'}</p>}
         </div>
       )}
       <div className="toasts">{toasts.map((t) => <div key={t.id} className={`toast toast-${t.kind}`}>{t.text}</div>)}</div>

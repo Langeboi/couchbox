@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, net, powerSaveBlocker, screen } = require('electron');
+const { app, shell, BrowserWindow, ipcMain, protocol, net, powerSaveBlocker, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execFile } = require('child_process');
@@ -12,6 +12,11 @@ const { Profiles } = require('./profiles.cjs');
 const { SaveManager } = require('./saves.cjs');
 const { NasSync } = require('./nas.cjs');
 
+const { stores, locations, scanStores, steamApps } = require('./stores.cjs');
+const { PcSession } = require('./pc-session.cjs');
+
+let pc, storePaths, scanning, launching = false;
+let batch, batchProgress = null;
 const isDev = !!process.env.COUCHBOX_DEV;
 const helpersDir = app.isPackaged ? path.join(process.resourcesPath, 'helpers') : path.join(__dirname, 'helpers');
 
@@ -87,6 +92,7 @@ function fullState() {
       installed: !!emus.find((e) => e.id === d.emulator)?.path,
     };
   });
+  for (const store of stores) systems.push({ ...store, emulator: '', folder: '', installed: library.data.games.some(g => g.system === store.id) });
   return {
     config: config.data,
     systems,
@@ -103,27 +109,57 @@ function fullState() {
   };
 }
 
-function rescan() {
-  const prev = new Map(library.data.games.map((g) => [g.id, g.addedAt]));
-  const first = !library.data.scannedAt;
-  library.data.games = scanLibrary(config.data).map((g) => ({ ...g, addedAt: prev.get(g.id) || (first ? 0 : Date.now()) }));
-  library.data.scannedAt = Date.now();
-  library.save();
-  return fullState();
+function rescan(pcOnly = false) {
+  if (scanning) return scanning.then(() => pcOnly ? fullState() : rescan());
+  scanning = (async () => {
+    const prev = new Map(library.data.games.map(g => [g.id, g.addedAt]));
+    const first = !library.data.scannedAt;
+    const roms = pcOnly ? library.data.games.filter(g => !g.pc) : scanLibrary(config.data);
+    let games = roms;
+    if (process.platform === 'win32') {
+      storePaths = await locations(helpersDir, config.data);
+      games = roms.concat(await scanStores(storePaths));
+    }
+    library.data.games = games.map(g => ({ ...g, addedAt: prev.get(g.id) ?? (first ? 0 : Date.now()) }));
+    library.data.scannedAt = Date.now();
+    library.save();
+    send('state', fullState());
+    autoMetadata();
+    return fullState();
+  })().finally(() => { scanning = null; });
+  return scanning;
 }
 
-async function fetchAllMetadata(force = false) {
+function autoMetadata() {
+  if (config.data.autoMetadata !== false && config.data.igdb.clientId && config.data.igdb.clientSecret) {
+    if (batch) batch.then(autoMetadata);
+    else fetchAllMetadata();
+  }
+}
+
+function platformId(g) {
+  return g.pc ? 6 : SYSTEMS.find(s => s.id === g.system)?.igdb;
+}
+
+function fetchAllMetadata(force = false) {
+  if (batch) return batch;
   const igdb = config.data.igdb;
   if (!igdb.clientId || !igdb.clientSecret) return { ok: false, error: 'Add your IGDB client ID and secret in Settings first.' };
-  const todo = library.data.games.filter((g) => force || !metaCache.data[g.id]);
-  let done = 0;
-  for (const g of todo) {
-    const sys = SYSTEMS.find((s) => s.id === g.system);
-    try { await metadata.fetch(g, sys.igdb, igdb, force); } catch (e) { send('toast', { kind: 'error', text: e.message }); return { ok: false, error: e.message }; }
-    done++;
-    send('meta-progress', { done, total: todo.length, game: gameView(g) });
-  }
-  return { ok: true, count: done };
+  const todo = library.data.games.filter(g => force || !metaCache.data[g.id]);
+  batch = (async () => {
+    let done = 0;
+    for (const g of todo) {
+      batchProgress = { id: 'igdb', name: g.name, phase: 'Game info', done, total: todo.length };
+      await metadata.fetch(g, platformId(g), igdb, force);
+      done++;
+      send('meta-progress', { done, total: todo.length, game: gameView(g) });
+    }
+    return { ok: true, count: done };
+  })().catch(e => {
+    send('toast', { kind: 'error', text: e.message });
+    return { ok: false, error: e.message };
+  }).finally(() => { batch = null; batchProgress = null; });
+  return batch;
 }
 
 // ---------- profiles, saves, NAS ----------
@@ -142,7 +178,7 @@ let nasPending = false;
 /** Sync saves with the NAS, unless a game is being played right now (then later). */
 async function syncNas() {
   if (!config.data.nas?.enabled) return nas.status;
-  if (launcher.active()) { nasPending = true; return nas.status; }
+  if (pc?.current || launcher.active()) { nasPending = true; return nas.status; }
   nasPending = false;
   profiles.flush();
   send('nas', { ...nas.status, state: 'syncing' });
@@ -154,12 +190,20 @@ async function syncNas() {
 
 /** Back+Start or Guide: suspend whatever is playing and show Couchbox. */
 async function goHome() {
+  if (pc.current) {
+    pc.finish(pc.current);
+    send('home', {});
+    return;
+  }
   const act = launcher.active();
   // Show Couchbox first so the game window shrinking away is never seen.
   bringToFront();
   if (act) {
     if (config.data.quickResume === false) launcher.close(act.game.id);
-    else await launcher.suspend(act.game.id);
+    else {
+      await launcher.suspend(act.game.id);
+      if (!launcher.active()) { covering = false; win?.setAlwaysOnTop(false); send('cover', { phase: 'done', gameId: act.game.id }); }
+    }
   }
   send('home', {});
 }
@@ -224,6 +268,19 @@ app.whenReady().then(() => {
   nas = new NasSync(profiles.root);
   metadata = new Metadata(dir, metaCache);
 
+  const onExit = ({ game, playedMs, endedAt, error, profileId }) => {
+    const secs = Math.max(0, Math.round(playedMs / 1000));
+    const pd = profiles.profileData(profileId || profiles.activeId);
+    const pt = pd.data.playtime[game.id] || { seconds: 0, lastPlayed: null, sessions: 0 };
+    // Ignore launches that died instantly (bad path, crash on boot).
+    if (secs >= 10) { pt.seconds += secs; pt.sessions += 1; pt.lastPlayed = endedAt; }
+    pd.data.playtime[game.id] = pt;
+    pd.save();
+    if (secs >= 10 || nasPending) setTimeout(syncNas, 3000);
+    if (!pc.current && !launcher.active()) { covering = false; bringToFront(); send('cover', { phase: 'done', gameId: game.id }); }
+    send('game-ended', { gameId: game.id, seconds: secs, error, game: gameView(game) });
+  };
+  pc = new PcSession({ helpersDir, open: url => shell.openExternal(url), onCover: cover, onExit });
   launcher = new Launcher({
     helpersDir,
     dataDir: dir,
@@ -235,19 +292,7 @@ app.whenReady().then(() => {
       saves.link(config.data, emuId, exe, profiles.activeId);
       return '';
     },
-    onExit: ({ game, playedMs, endedAt, error, profileId }) => {
-      const secs = Math.max(0, Math.round(playedMs / 1000));
-      const pd = profiles.profileData(profileId || profiles.activeId);
-      const pt = pd.data.playtime[game.id] || { seconds: 0, lastPlayed: null, sessions: 0 };
-      // Ignore launches that died instantly (bad path, crash on boot).
-      if (secs >= 10) { pt.seconds += secs; pt.sessions += 1; }
-      pt.lastPlayed = endedAt;
-      pd.data.playtime[game.id] = pt;
-      pd.save();
-      if (secs >= 10 || nasPending) setTimeout(syncNas, 3000);
-      if (!launcher.active()) { covering = false; bringToFront(); send('cover', { phase: 'done', gameId: game.id }); }
-      send('game-ended', { gameId: game.id, seconds: secs, error, game: gameView(game) });
-    },
+    onExit,
   });
 
   protocol.handle('media', (req) => {
@@ -269,7 +314,7 @@ app.whenReady().then(() => {
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!config.data.startOnLogin });
   powerSaveBlocker.start('prevent-display-sleep');
 
-  if (!library.data.scannedAt) rescan();
+  rescan(!!library.data.scannedAt).catch(e => send('toast', { kind: 'error', text: e.message }));
   linkSaves();
   syncNas();
   setInterval(() => { if (config.data.nas?.enabled) syncNas(); }, 15 * 60 * 1000);
@@ -279,6 +324,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   app.isQuitting = true;
+  pc?.current?.observer?.kill();
   xinput?.kill();
   for (const f of [config, library, metaCache, profiles]) f?.flush();
 });
@@ -287,13 +333,16 @@ app.on('window-all-closed', () => app.quit());
 // ---------- IPC ----------
 
 ipcMain.handle('state', () => fullState());
+ipcMain.handle('downloads', async () => {
+  const transfers = storePaths ? await steamApps(storePaths.steam, true) : [];
+  return batchProgress ? [batchProgress, ...transfers] : transfers;
+});
 ipcMain.handle('rescan', () => rescan());
 ipcMain.handle('meta:fetchAll', (_e, force) => fetchAllMetadata(!!force));
 ipcMain.handle('meta:fetch', async (_e, id) => {
   const g = library.data.games.find((x) => x.id === id);
   if (!g) return null;
-  const sys = SYSTEMS.find((s) => s.id === g.system);
-  await metadata.fetch(g, sys.igdb, config.data.igdb, true);
+  await metadata.fetch(g, platformId(g), config.data.igdb, true);
   return gameView(g);
 });
 
@@ -304,6 +353,7 @@ ipcMain.handle('config:save', (_e, patch) => {
   if (managedSaves()) linkSaves();
   else if (wasManaged) saves.unlinkAll(config.data, emulatorStatus(config.data), profiles.activeId);
   if (patch.nas) syncNas();
+  if (patch.igdb || patch.autoMetadata) autoMetadata();
   if ('startOnLogin' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!patch.startOnLogin });
   return fullState();
 });
@@ -327,13 +377,19 @@ ipcMain.handle('game:settings', (_e, id, settings) => {
 ipcMain.handle('game:launch', async (_e, id) => {
   const g = library.data.games.find((x) => x.id === id);
   if (!g) return { ok: false, error: 'Game not found. Try rescanning.' };
+  if (launching || pc.current || launcher.active()) return { ok: false, error: 'A game is already starting or running.' };
+  launching = true;
   try {
+    if (g.pc) {
+      await pc.launch(g, profiles.activeId);
+      return { ok: true };
+    }
     const r = await launcher.launch(config.data, g, profiles.activeId);
     send('game-started', r);
     return { ok: true, ...r };
   } catch (e) {
     return { ok: false, error: e.message };
-  }
+  } finally { launching = false; }
 });
 ipcMain.handle('game:suspend', (_e, id) => launcher.suspend(id));
 ipcMain.handle('game:resume', (_e, id) => launcher.resume(id));

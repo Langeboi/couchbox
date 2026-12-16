@@ -101,6 +101,10 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
     },
   ];
 
+  if (game.pc) {
+    rows.splice(1, 4, { id: 'store', label: 'Launcher', value: sys?.name, hint: 'Quit inside the game to return. Quick Resume is for emulators.' });
+  }
+
   useLayer((a) => {
     if (a === 'back') { sound.back(); onClose(); return; }
     if (a === 'up' && focus > 0) { sound.move(); setFocus(focus - 1); }

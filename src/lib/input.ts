@@ -61,11 +61,16 @@ export function onPadsChanged(cb: () => void) { listeners.add(cb); return () => 
 
 function press(key: string, a: Action, down: boolean, now: number, repeat: boolean) {
   if (!down) { held.delete(key); return; }
+  if (returning) { held.set(key, Infinity); return; }
   const next = held.get(key);
   if (next === undefined) { held.set(key, now + REPEAT_DELAY); dispatch(a); }
   else if (repeat && now >= next) { held.set(key, now + REPEAT_RATE); dispatch(a); }
 }
 
+// Ignore buttons still held from the game (especially Back + Start) when
+// Couchbox regains focus. Require a release before treating them as UI input.
+let returning = false;
+window.addEventListener('blur', () => { returning = true; });
 let lastSig = '';
 function poll() {
   const now = performance.now();
@@ -85,6 +90,7 @@ function poll() {
     press(`${p.index}:su`, 'up', y < -0.55, now, true);
     press(`${p.index}:sd`, 'down', y > 0.55, now, true);
   }
+  if (document.hasFocus()) returning = false;
   snapshot = snap;
   const sig = snap.map((s) => s.index + s.id + s.buttons.join() + s.axes.map((v) => v.toFixed(1)).join()).join('|');
   if (sig !== lastSig) { lastSig = sig; listeners.forEach((l) => l()); }

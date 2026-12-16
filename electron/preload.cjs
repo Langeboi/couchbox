@@ -8,6 +8,7 @@ const on = (channel) => (cb) => {
 
 contextBridge.exposeInMainWorld('couchbox', {
   state: () => ipcRenderer.invoke('state'),
+  downloads: () => ipcRenderer.invoke('downloads'),
   rescan: () => ipcRenderer.invoke('rescan'),
   fetchAllMetadata: (force) => ipcRenderer.invoke('meta:fetchAll', force),
   fetchMetadata: (id) => ipcRenderer.invoke('meta:fetch', id),

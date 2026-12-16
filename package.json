@@ -1,11 +1,12 @@
 {
   "name": "couchbox",
   "productName": "Couchbox",
-  "version": "0.2.1",
-  "description": "Controller-first living room frontend for emulators on Windows",
+  "version": "0.3.0-preview.1",
+  "description": "Controller-first living room frontend for PC games and emulators on Windows",
   "main": "electron/main.cjs",
   "license": "MIT",
   "scripts": {
+    "test": "node --test",
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env COUCHBOX_DEV=1 electron .\"",
     "build": "tsc --noEmit && vite build",
     "start": "electron .",

@@ -260,3 +260,25 @@ code { background: var(--surface); padding: 0.1rem 0.4rem; border-radius: 0.3rem
 .save-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 1.3rem; font-size: 0.85rem; color: var(--muted); }
 .save-row .ok { color: var(--good); }
 .save-row .warn { color: #f2c94c; }
+
+/* Transfers are snapshots from the launcher. Animate activity independently of bytes. */
+.downloads { background: radial-gradient(ellipse at top right, #223341, var(--bg) 70%); }
+.transfer-list { overflow-y: auto; scrollbar-width: none; padding: 1rem .5rem; margin-bottom: 2rem; }
+.transfer { background: var(--surface); padding: 1.8rem 2rem; border-radius: var(--radius); margin-bottom: 1rem; font-variant-numeric: tabular-nums; }
+.transfer.selected { box-shadow: var(--focus); }
+.transfer h2 { font-size: 1.9rem; margin: .6rem 0 1.3rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.transfer-line { display: flex; justify-content: space-between; color: #85d2fb; font-weight: 600; }
+.track { height: .65rem; background: #17181c; border-radius: 1rem; overflow: hidden; margin-bottom: .8rem; }
+.track div { height: 100%; background: #69c4ff; border-radius: inherit; transition: width .6s var(--ease); }
+.track .paused { background: var(--muted); }
+.track .moving { background: linear-gradient(110deg, #69c4ff 35%, #b8f3ff, #69c4ff 65%) 0 0 / 220% 100%; animation: transfer 2s linear infinite; }
+.track .indeterminate { animation: waiting 2s ease-in-out infinite alternate; }
+@keyframes transfer { to { background-position: -220% 0; } }
+@keyframes waiting { to { transform: translateX(233%); } }
+@media (prefers-reduced-motion: reduce) { .track div { animation: none !important; transition: none; } }
+.net-online { color: var(--good); }
+.net-offline { color: #ff9a84; }
+
+.rate, .samples { display: flex; align-items: center; gap: 1rem; }
+.samples { align-items: end; gap: .18rem; height: 1.4rem; }
+.samples i { width: .42rem; background: #69c4ff; border-radius: .12rem; }

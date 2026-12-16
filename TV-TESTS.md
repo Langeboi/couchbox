@@ -1,0 +1,30 @@
+# Couchbox living room acceptance tests
+
+Proposed test plan for Windows 11. The physical Windows and controller checks are pending. Use a standard user account, a TV, a controller and games you own. Keep a keyboard available for recovery. Record each result with the Couchbox build, launcher or emulator version, controller model, connection type and any point where you needed the keyboard.
+
+## First milestone — from power on to a second game
+
+1. Cold boot with the TV on. After Windows sign-in, Couchbox opens once, fullscreen on the TV. The selected tile is visible from the sofa. Turn the controller on after startup and move one tile with one D-pad press.
+2. Launch an installed Steam game with Steam closed. One press starts one session. A second press during startup cannot start another. Artwork stays up while waiting. The game receives input as soon as it is ready. Couchbox stays silent and ignores navigation behind it.
+3. Quit normally. Steam can stay running. Couchbox returns to the same tile and scroll position, with working controls and updated playtime. No desktop interaction is needed.
+4. Launch a second game in a fullscreen emulator. Exit via the configured controller shortcut. Check the game saved normally. Reopen it and verify the save.
+5. Sleep and wake the PC, turn the TV off and on, then reconnect the controller. Check focus, resolution, audio output and player order. Launch again.
+
+## Repeat the session tests
+
+| Source | Variation | Pass condition |
+| --- | --- | --- |
+| Steam | Client already running, then a title with a separate launcher | No premature return when the bootstrap process exits |
+| EA app and Epic Games Store | Signed in, then signed out | Sign-in prompt is accessible. Returning or cancelling restores navigation |
+| Steam title requiring EA | Both clients stay running after exit | One play session recorded. Neither client is force-closed |
+| RetroArch | Missing core | Identifies the core and offers setup or Back |
+| Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3 | Valid game, then missing file or required firmware | Starts fullscreen when configured. Explains missing prerequisites before launch |
+| Any | Simulate launch failure or crash with a test executable | No indefinite loading screen. Retry and Back work without a mouse |
+
+## Release checks
+
+- **Downloads.** Test queueing, an active transfer, pause, network loss, restart, verification and completion. Compare bytes and speed with the client. Never show 100% as playable before installation finishes. If progress is unavailable, show the source and a way to open its queue. Hide unsupported controls. Respect reduced motion.
+- **Library.** Import two editions of a game, the same title from two stores, a multi-disc game and an ambiguous ROM filename. Preserve each launch option. Correct a bad match and rescan. Confirm overrides stick and cached art and descriptions survive offline startup.
+- **Controllers.** Test USB and Bluetooth, two pads, a mid-game disconnect and unavailable battery data. Distinguish unknown charge from empty. Verify holding a direction scrolls consistently and one press never doubles under Steam Input.
+- **TV interface.** At 1080p and 4K check text, safe margins, clear focus and readable status from the sofa. Reach settings, search, downloads, sleep and exit with a controller. Back must escape every modal.
+- **Recovery.** Verify Exit to desktop and disabling startup before enabling daily use. Simulate a failed app start in a test profile and confirm Windows remains accessible. Keep shell replacement off until recovery is proven.

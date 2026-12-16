@@ -21,7 +21,10 @@ export interface GameSettings {
   resumeFromSave?: boolean;
 }
 
+export interface Transfer { id: string; name: string; phase: string; done: number | null; total: number | null }
+
 export interface Game {
+  pc?: boolean;
   id: string;
   system: string;
   name: string;
@@ -46,6 +49,8 @@ export interface NasStatus { state: 'off' | 'syncing' | 'ok' | 'offline'; lastSy
 export interface SaveStatus { id: string; name: string; supported: boolean; note?: string; dirs: { name: string; path: string; state: 'linked' | 'shared' | 'missing' | 'error' }[] }
 
 export interface Config {
+  steamRoot?: string;
+  autoMetadata?: boolean;
   emulatorRoot: string;
   romRoot: string;
   emulators: Record<string, { path?: string; args?: string[] }>;
@@ -81,6 +86,7 @@ type Off = () => void;
 
 export interface CouchboxApi {
   state(): Promise<AppState>;
+  downloads(): Promise<Transfer[]>;
   rescan(): Promise<AppState>;
   fetchAllMetadata(force?: boolean): Promise<{ ok: boolean; error?: string; count?: number }>;
   fetchMetadata(id: string): Promise<Game | null>;
