@@ -10,7 +10,7 @@ import { formatAgo, formatElapsed, formatPlaytime } from '../lib/format';
 import { letterOf, searchGames, SORTS, sortGames, type SortKey } from '../lib/library';
 
 type Zone = 'tabs' | 'shelf' | 'actions';
-type View = 'carousel' | 'grid';
+type View = 'spotlight' | 'carousel' | 'grid';
 interface Tab { id: string; label: string; kind: 'filter' | 'system' | 'nav'; count?: number }
 
 interface Props {
@@ -20,7 +20,7 @@ interface Props {
   onLaunch(g: Game): void;
   onCloseGame(g: Game): void;
   onToggleFavorite(g: Game): void;
-  onNav(screen: 'downloads' | 'controllers' | 'settings' | 'power' | 'profiles'): void;
+  onNav(screen: 'guide' | 'downloads' | 'controllers' | 'settings' | 'power' | 'profiles'): void;
 }
 
 const GRID_COLS = 7;
@@ -31,7 +31,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
   const sysById = useMemo(() => Object.fromEntries(state.systems.map((s) => [s.id, s])), [state.systems]);
   const sessionById = useMemo(() => new Map<string, Session>(state.sessions.map((s) => [s.gameId, s])), [state.sessions]);
 
-  const [view, setView] = useState<View>(() => pref('view', 'carousel'));
+  const [view, setView] = useState<View>(() => pref('view', 'spotlight'));
   const [sort, setSort] = useState<SortKey>(() => pref('sort', 'name'));
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -51,6 +51,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
     { id: 'profiles', label: 'Profiles', kind: 'nav' },
     { id: 'search', label: 'Search', kind: 'nav' },
     { id: 'downloads', label: 'Downloads', kind: 'nav' },
+    { id: 'guide', label: 'Guide', kind: 'nav' },
     { id: 'controllers', label: 'Controllers', kind: 'nav' },
     { id: 'settings', label: 'Settings', kind: 'nav' },
     { id: 'power', label: 'Power', kind: 'nav' },
@@ -129,7 +130,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
   useLayer((a) => {
     if (a === 'search') return startSearch();
     if (a === 'library') { sound.confirm(); setMenuOpen(true); return; }
-    if (a === 'menu') { sound.confirm(); onNav('power'); return; }
+    if (a === 'menu') { sound.confirm(); onNav('guide'); return; }
     if (a === 'prevTab' || a === 'nextTab') {
       const cur = tabs.findIndex((t) => t.id === shelf);
       const n = Math.max(0, Math.min(tabs.length - 1, cur + (a === 'nextTab' ? 1 : -1)));
@@ -149,7 +150,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
         if (!t) return;
         if (t.id === 'search') return startSearch();
         sound.confirm();
-        if (t.kind === 'nav') onNav(t.id as 'downloads' | 'controllers' | 'settings' | 'power' | 'profiles');
+        if (t.kind === 'nav') onNav(t.id as 'guide' | 'downloads' | 'controllers' | 'settings' | 'power' | 'profiles');
         else setZone('shelf');
       }
       return;
@@ -207,6 +208,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
       <Backdrop game={game} color={sys?.color} />
 
       <header className="topbar">
+        <div className="brand-mark" aria-label="Couchbox"><i /><i /><i /></div>
         <nav className="tabs" ref={tabsRef}>
           {tabs.map((t, i) => (
             <span key={t.id} className={`tab ${shelf === t.id && !query ? 'selected' : ''} ${zone === 'tabs' && tabIdx === i ? 'focused' : ''} ${t.id === 'resume' ? 'tab-resume' : ''}`}>
@@ -245,6 +247,8 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
               : <>Put games in <code>{state.config.romRoot}\&lt;system&gt;</code> (for example <code>ps2</code>, <code>gc</code>, <code>snes</code>), then rescan from Settings.</>}
           </p>
         </div>
+      ) : view === 'spotlight' ? (
+        <Spotlight games={games} idx={clampIdx} focused={zone === 'shelf'} sysById={sysById} sessions={sessionById} />
       ) : view === 'carousel' ? (
         <Carousel games={games} idx={clampIdx} focused={zone === 'shelf'} sysById={sysById} sessions={sessionById} />
       ) : (
@@ -253,7 +257,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
 
       {game && (
         <section className="info" key={game.id}>
-          <h1 className="title">{game.title}</h1>
+          <GameTitle game={game} />
           <div className="meta-line">
             <span className="pill" style={{ borderColor: sys?.color }}>{sys?.name}</span>
             {meta?.year && <span>{meta.year}</span>}
@@ -265,7 +269,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
           <p className="desc">{meta?.description || (meta?.found === false ? 'No description found for this game.' : 'Game info is available through IGDB in Settings.')}</p>
           <div className="actions">
             {actions.map((a, i) => (
-              <span key={a.id} className={`btn ${a.id === 'play' ? 'btn-primary' : ''} ${a.id === 'close' ? 'btn-danger' : ''} ${zone === 'actions' && actionIdx === i ? 'focused' : ''}`}>{a.label}</span>
+              <span key={a.id} className={`btn ${a.id === 'play' ? 'btn-primary' : ''} ${a.id === 'close' ? 'btn-danger' : ''} ${zone === 'actions' && actionIdx === i ? 'focused' : ''}`}>{view === 'spotlight' && a.id === 'play' && <span className="play-arrow" />}{a.label}</span>
             ))}
           </div>
         </section>
@@ -277,7 +281,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
         <Hint btn="y" label="Sort & view" />
         <Hint btn="view" label="Search" />
         <Hint btn="lt" label="" /><Hint btn="rt" label={sort === 'name' ? 'A–Z jump' : 'Page'} />
-        <Hint btn="menu" label="Power" />
+        <Hint btn="menu" label="Guide" />
       </footer>
 
       {searching && (
@@ -325,12 +329,35 @@ function SessionLine({ s }: { s: Session }) {
   );
 }
 
-/** Dark grey, with only a faint glow taken from the selected game's cover. */
+function GameTitle({ game }: { game: Game }) {
+  const [failed, setFailed] = useState(false);
+  return game.logo && !failed
+    ? <img className="game-logo" src={game.logo} alt={game.title} onError={() => setFailed(true)} />
+    : <h1 className="title">{game.title}</h1>;
+}
+
+// Decode before swapping so a slow local drive cannot flash an empty frame.
+// Keep the previous frame behind the entrance animation.
 function Backdrop({ game, color }: { game?: Game; color?: string }) {
   const tint = useCoverColor(game?.cover, color || '#3a3d44');
+  const [frames, setFrames] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    const url = game?.hero || '';
+    const swap = (src: string) => {
+      if (!cancelled) setFrames(old => old.at(-1) === src ? old : [...old.slice(-1), src]);
+    };
+    if (url) {
+      const image = new Image();
+      image.src = url;
+      image.decode().then(() => swap(url), () => swap(''));
+    } else swap('');
+    return () => { cancelled = true; };
+  }, [game?.hero]);
   return (
     <div className="hero">
-      <div className="hero-tint" style={{ background: `radial-gradient(ellipse 70% 55% at 50% 28%, ${tint} 0%, transparent 100%)` }} />
+      {frames.map(src => src ? <img className="scene" key={src} src={src} alt="" /> : <div key="sky" className="scene vista" />)}
+      <div className="hero-tint" style={{ background: 'linear-gradient(112deg, ' + tint + ', transparent 75%)' }} />
     </div>
   );
 }
@@ -340,6 +367,20 @@ interface ShelfProps { games: Game[]; idx: number; focused: boolean; sysById: Re
 function StatusBadge({ s }: { s?: Session }) {
   if (!s) return null;
   return <span className={`badge badge-${s.state}`}>{s.state === 'running' ? '▶ Playing' : s.state === 'closing' ? 'Closing' : '❚❚ Suspended'}</span>;
+}
+
+function Spotlight({ games, idx, focused, sysById, sessions }: ShelfProps) {
+  const start = Math.max(0, idx - 2);
+  return <div className={'filmstrip' + (focused ? ' is-focused' : '')}>
+    {games.slice(start, idx + 11).map((g, j) => {
+      const offset = start + j - idx;
+      return <div className={'poster' + (!offset ? ' current' : '')} key={g.id}
+        style={{ transform: 'translateX(' + (offset * 11.6) + 'rem) scale(' + (!offset ? 1.08 : 1) + ')' }}>
+        <Cover game={g} system={sysById[g.system]} />
+        <StatusBadge s={sessions.get(g.id)} />
+      </div>;
+    })}
+  </div>;
 }
 
 /** Box art front and centre: the selected cover is big, its neighbours fan out in 3D. */
@@ -396,6 +437,7 @@ function LibraryMenu({ view, sort, onView, onSort, onSearch, onClose }: {
 }) {
   const rows = [
     { id: 'search', label: 'Search…' },
+    { id: 'view-spotlight', label: 'Cinematic' },
     { id: 'view-carousel', label: 'Box art carousel' },
     { id: 'view-grid', label: 'Box art grid' },
     ...SORTS.map((s) => ({ id: 'sort-' + s.id, label: s.label })),
@@ -421,7 +463,7 @@ function LibraryMenu({ view, sort, onView, onSort, onSearch, onClose }: {
           const checked = r.id === 'view-' + view || r.id === 'sort-' + sort;
           return (
             <div key={r.id}>
-              {r.id === 'view-carousel' && <h3 className="section">View</h3>}
+              {r.id === 'view-spotlight' && <h3 className="section">View</h3>}
               {r.id === 'sort-name' && <h3 className="section">Sort by</h3>}
               <div className={`menu-item ${n === i ? 'focused' : ''}`}>
                 <span>{r.label}</span>{checked && <span className="check">✓</span>}

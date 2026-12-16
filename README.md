@@ -7,16 +7,30 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
 - **Per-game settings**: emulator choice, internal render resolution (Dolphin today), TV output mode (switches the TV resolution / refresh rate while the game runs and back afterwards), favorites.
 - **Controllers**: connected pads with type (PlayStation / Xbox / Nintendo / generic), wired or wireless, battery level for XInput pads, and a live button tester.
 - **Time played**: tracked per game automatically, with last played and session count.
-- **Box art first**: a 3D box art carousel or a box art grid, on a dark grey backdrop with a faint tint from the selected cover.
+- **Cinematic Home** uses background art, a game logo or title, and a horizontal shelf. Press Y to switch between Cinematic, Carousel and Grid.
+- **Guide** lets you change system volume, mute, select a playback device, check controllers and return to a game.
+- **Downloads** tracks Steam progress and estimated throughput, manages the artwork queue and announces completion.
 - **Sort & search**: sort by name, recently played, most played, rating, year, recently added or system; search with an on-screen keyboard; A to Z jump with LT/RT.
-- **Quick Resume**: hold **Back + Start** (View + Menu, Create + Options) or press Guide to suspend the game in memory and go back to Couchbox. Up to 3 games stay suspended; pick one to continue instantly. RetroArch and DuckStation also save a resume state on close and continue from it next time, even after a reboot.
+- **Quick Resume**: hold **Back + Start** (View + Menu, Create + Options) to suspend an emulator in memory and go back to Couchbox. Up to 3 games stay suspended; pick one to continue instantly. RetroArch and DuckStation also save a resume state on close and continue from it next time, even after a reboot.
 - **Profiles**: "Who's playing?" at startup; each profile has its own playtime, favorites and saves.
 - **NAS sync**: saves and playtime for every profile are synced with a NAS folder, with old versions kept.
-- **Boots into Couchbox**: optionally start on sign-in or replace the Windows shell entirely.
+- **Boots into Couchbox**: fresh installer setups launch at Windows sign-in. Existing settings are preserved.
 
-## PC games and downloads (preview)
+## Install and start
 
-Extract the entire Windows x64 ZIP to a permanent folder and run `Couchbox.exe`. The ZIP build is unsigned. It uses the same Windows user data as an installed copy. Back up your existing Couchbox data first if you are testing on your main PC. Keep **Start Couchbox when Windows starts** off until you have tested returning from a game and exiting to the desktop.
+Run `Couchbox-Setup-0.4.0.exe` on Windows x64. This build is unsigned. Close older copies first. It shares configuration, profiles and caches in `%APPDATA%\Couchbox` with earlier builds. Back up that directory before testing.
+
+Couchbox runs fullscreen at sign-in by default on a fresh installer setup. Check **Settings > Start Couchbox when Windows starts** if you used an earlier build. This leaves your Windows account and desktop settings alone. Press any mapped button to skip the boot animation or disable it in Settings. The animation also respects reduced motion.
+
+## Guide and artwork
+
+Press the XInput Guide button or Ctrl+Alt+G in a game. On Home you can also press Menu or M. Use the D-pad to select a control, then left/right to adjust volume or cycle outputs. A toggles mute on the volume row. Output changes affect Windows console and multimedia playback. Voice communications keep their own routing. Some games require a restart to pick up a new device. Windows Game Bar or Steam Input may intercept the Guide button.
+
+Emulators suspend while the Guide is open. B returns to play, and Close game asks for confirmation. **Pause PC games first** because they keep running and may receive input. B hides Couchbox again. Stop tracking leaves the PC game open. Controller detection and battery availability depend on the driver.
+
+Cinematic Home reads IGDB artwork, cached Steam library backgrounds and logos. For a ROM called `Orbit.iso`, place `Orbit.hero.jpg` and `Orbit.logo.png` next to it and rescan. PNG, JPG, JPEG and WebP work. Without a logo the title is rendered as text. Without a background Couchbox uses a built-in illustration.
+
+## PC games and downloads
 
 Sign in to your game launchers and finish any first-run prompts. Couchbox refreshes installed PC games at startup. Use **Settings > Rescan games** after installing or removing games.
 
@@ -38,7 +52,11 @@ With Couchbox closed, merge this property into `%APPDATA%\Couchbox\config.json`,
 
 PC games open through their launcher. Quit inside the game to return. Couchbox looks for a visible window under the installation folder, reveals the launcher after eight seconds if needed, and stops waiting after 90 seconds. It allows five seconds for hand-offs between game windows. External executables, elevated processes and unusually slow launches may evade detection. Hold **Back + Start** on an XInput pad to stop tracking and return without closing the game. PC games use their own saves and launcher accounts. Quick Resume, per-profile save redirection and TV output switching apply to emulators.
 
-Choose the **down arrow** in the top bar for Downloads. Use up/down to browse and B to return. This page reads Steam manifest snapshots every two seconds while open, plus Couchbox's IGDB batch progress. Estimates use changes in downloaded bytes and can lag or jump. A completed transfer can still be installing. Manage downloads in the original launcher. Epic and EA progress is unavailable. The network indicator reports OS connectivity, which does not guarantee internet access.
+Choose the **down arrow** in the top bar. Up/down moves through the queue and LT/RT jumps six places. B returns.
+
+- Select the active IGDB batch and press A to pause or resume, or X then A to cancel. Changes take effect after the current game. Select a waiting title and press A to download it next. Completed art stays cached. Future automatic scans can requeue missing titles.
+- Select a Steam transfer and press A to open Steam's Downloads page for controls. Couchbox reads local manifests every two seconds on this page and every 30 seconds in the background. The graph needs two different byte counts. Estimates can lag or jump. Completion requires an observed transfer followed by a fully installed state. Fast downloads between scans can be missed. Notifications wait until you return to Couchbox.
+- Epic and EA download progress is unavailable. The network indicator reports OS connectivity, which does not guarantee internet access.
 
 With Twitch credentials configured, missing titles are sent to IGDB automatically on startup and rescan. Turn off **Automatically fetch missing info and artwork** to use manual lookup. Cached results persist locally. For testing, run `npm test` and `npm run build`, then use [the TV checklist](TV-TESTS.md).
 
@@ -54,19 +72,29 @@ With Twitch credentials configured, missing titles are sent to IGDB automaticall
 | View / Create | / or just type | Search |
 | LB / RB | Q / E | Previous / next shelf |
 | LT / RT | Page Up / Down | A to Z jump (or page) |
-| Menu / Options | M | Power menu |
-| Hold Back + Start, or Guide | | Suspend the game and return to Couchbox |
+| Menu / Options on Home | M | Open Guide |
+| XInput Guide | Ctrl+Alt+G | Toggle Guide from a game |
+| Hold Back + Start | | Return Home from a game |
+| Power icon in the top bar | | Sleep, restart, shut down or exit |
 
-## Setup on the TV PC
+## Updates from GitHub Releases
 
-1. Install Node.js 22+ and Git, then:
+Windows installer builds check Langeboi/couchbox for stable updates shortly after startup and every six hours. **Settings > Automatically download Couchbox updates** disables background checks when switched off. To check manually use **Check for updates**. When ready choose **Restart and install update**. Close all games including suspended sessions, finish or cancel artwork downloads and let NAS sync finish first. Portable and development builds require manual updates.
+
+The updater needs a published GitHub release newer than the running app. Each release needs the installer, matching `.exe.blockmap` and `latest.yml` at the release root. Never mix files from different builds. The updater verifies SHA-512 from the release metadata. These unsigned builds rely on the security of the GitHub repository and release account.
+
+For maintainers, the Windows workflow prepares a draft release when a stable tag matching the package version is pushed, for example `v0.4.1` for `0.4.1`. Review the assets and test on Windows before publishing. Drafts are invisible to the updater.
+
+## Building from source and adding games
+
+1. Install Node.js 24 and Git, then:
    ```powershell
    git clone https://github.com/Langeboi/couchbox
    cd couchbox
-   npm install
+   npm ci
    npm run dist
    ```
-   The installer and a portable exe end up in `release\`. (For development, `npm run dev` runs it with hot reload.)
+   The installer and update assets end up in `release\`. Use `npm run dist:portable` for a standalone build. (For development, `npm run dev` runs it with hot reload.)
 2. **Games**: put them in `C:\ROMs\<system>`, one folder per system:
 
    `nes snes n64 gb gba nds 3ds gc wii wiiu switch genesis saturn dreamcast arcade ps1 ps2 ps3 psp xbox x360`
@@ -79,8 +107,7 @@ With Twitch credentials configured, missing titles are sent to IGDB automaticall
 
 ## Booting straight into Couchbox
 
-**Recommended: start on sign-in.** Turn on **Settings > Start Couchbox when Windows starts** (off by default so trying it on another PC does not change anything). Pair it with automatic sign-in so the PC goes straight from power-on to Couchbox:
-run `netplwiz`, untick *Users must enter a user name and password*, or on Windows 11 first turn off *Settings > Accounts > Sign-in options > For improved security, only allow Windows Hello sign-in*.
+**Recommended** — keep the default Windows shell and turn on start at sign-in. Test sleep, wake, controller reconnect and the exit to desktop option on the actual TV before considering shell mode.
 
 **Advanced: replace the shell.** Couchbox becomes the shell for your user, with no desktop or taskbar behind it:
 ```powershell

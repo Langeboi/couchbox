@@ -1,4 +1,4 @@
-const { app, shell, BrowserWindow, ipcMain, protocol, net, powerSaveBlocker, screen } = require('electron');
+const { app, globalShortcut, shell, BrowserWindow, ipcMain, protocol, net, powerSaveBlocker, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execFile } = require('child_process');
@@ -16,7 +16,13 @@ const { stores, locations, scanStores, steamApps } = require('./stores.cjs');
 const { PcSession } = require('./pc-session.cjs');
 
 let pc, storePaths, scanning, launching = false;
-let batch, batchProgress = null;
+const { ArtworkQueue, SteamMonitor } = require('./downloads.cjs');
+const { createUpdates } = require('./updates.cjs');
+const { createAudio } = require('./audio.cjs');
+const monitor = new SteamMonitor();
+let batch, artwork, updates, audio, guide, guideBusy = false;
+let steamPoll;
+const notifications = [];
 const isDev = !!process.env.COUCHBOX_DEV;
 const helpersDir = app.isPackaged ? path.join(process.resourcesPath, 'helpers') : path.join(__dirname, 'helpers');
 
@@ -59,10 +65,15 @@ function bringToFront() {
   win.show();
   win.setAlwaysOnTop(true, 'screen-saver');
   win.focus();
+  flushNotices();
   setTimeout(() => { if (win && !covering) win.setAlwaysOnTop(false); }, 800);
 }
 
 // ---------- state ----------
+
+function localMedia(file) {
+  return file ? 'media://local/' + encodeURIComponent(file) : null;
+}
 
 function gameView(g) {
   const meta = metaCache.data[g.id] || null;
@@ -73,7 +84,8 @@ function gameView(g) {
     title: meta?.found ? meta.title : g.name,
     meta,
     cover: meta?.cover ? `media://cache/${meta.cover}` : g.localArt ? `media://local/${encodeURIComponent(g.localArt)}` : null,
-    hero: meta?.hero ? `media://cache/${meta.hero}` : null,
+    hero: localMedia(g.localHero) || (meta?.hero ? `media://cache/${meta.hero}` : null),
+    logo: localMedia(g.localLogo),
     playtime: pt,
     settings: { ...(config.data.gameSettings[g.id] || {}), favorite: pd.favorites.includes(g.id) },
   };
@@ -132,7 +144,7 @@ function rescan(pcOnly = false) {
 
 function autoMetadata() {
   if (config.data.autoMetadata !== false && config.data.igdb.clientId && config.data.igdb.clientSecret) {
-    if (batch) batch.then(autoMetadata);
+    if (batch) batch.then(result => { if (result.ok && !result.cancelled) autoMetadata(); });
     else fetchAllMetadata();
   }
 }
@@ -146,20 +158,71 @@ function fetchAllMetadata(force = false) {
   const igdb = config.data.igdb;
   if (!igdb.clientId || !igdb.clientSecret) return { ok: false, error: 'Add your IGDB client ID and secret in Settings first.' };
   const todo = library.data.games.filter(g => force || !metaCache.data[g.id]);
-  batch = (async () => {
-    let done = 0;
-    for (const g of todo) {
-      batchProgress = { id: 'igdb', name: g.name, phase: 'Game info', done, total: todo.length };
-      await metadata.fetch(g, platformId(g), igdb, force);
-      done++;
-      send('meta-progress', { done, total: todo.length, game: gameView(g) });
-    }
-    return { ok: true, count: done };
-  })().catch(e => {
+  artwork = new ArtworkQueue(todo);
+  batch = artwork.run(
+    g => metadata.fetch(g, platformId(g), igdb, force),
+    (g, done, total) => send('meta-progress', { done, total, game: gameView(g) }),
+  ).then(result => {
+    if (result.cancelled) send('toast', { text: 'Artwork queue cancelled' });
+    else if (result.count) notice('Game info finished · ' + result.count + ' checked');
+    return result;
+  }).catch(e => {
     send('toast', { kind: 'error', text: e.message });
     return { ok: false, error: e.message };
-  }).finally(() => { batch = null; batchProgress = null; });
+  }).finally(() => { batch = null; artwork = null; send('batch-ended'); });
   return batch;
+}
+
+function notice(text) {
+  notifications.push(text);
+  flushNotices();
+}
+
+function flushNotices() {
+  if (!win?.isVisible() || covering || !notifications.length) return;
+  const messages = notifications.splice(0);
+  send('toast', { text: messages.length > 3 ? messages.length + ' downloads finished' : messages.join(' · ') });
+}
+
+function pollSteam() {
+  if (!storePaths) return Promise.resolve([]);
+  if (steamPoll) return steamPoll;
+  steamPoll = steamApps(storePaths.steam, true, monitor.pending).then(rows => {
+    const complete = monitor.observe(rows);
+    for (const row of complete) notice(row.name + ' · Steam download complete');
+    if (complete.length && !scanning) rescan(true).catch(console.error);
+    return rows.filter(r => r.phase !== 'Installed');
+  }).finally(() => { steamPoll = null; });
+  return steamPoll;
+}
+
+async function guideAction(action) {
+  if (guideBusy || covering || launching) return;
+  guideBusy = true;
+  try {
+    if (!guide) {
+      if (action !== 'toggle' || !win?.webContents || win.webContents.isLoading()) return;
+      const active = launcher.active();
+      const game = pc.current?.game || active?.game;
+      guide = { gameId: game?.id, pc: !!pc.current };
+      bringToFront();
+      if (active) await launcher.suspend(active.game.id);
+      if (guide) send('guide', guide);
+      return;
+    }
+    const previous = guide;
+    guide = null;
+    send('guide', null);
+    if (!previous.gameId) return;
+    if (action === 'home' || action === 'close') send('home', {});
+    if (previous.pc) {
+      if (pc.current?.game.id !== previous.gameId) return;
+      if (action === 'home') pc.finish(pc.current);
+      else { win.setAlwaysOnTop(false); win.hide(); }
+    } else if (action === 'close' || (action === 'home' && config.data.quickResume === false)) {
+      await launcher.close(previous.gameId);
+    } else if (action !== 'home') await launcher.resume(previous.gameId);
+  } finally { guideBusy = false; }
 }
 
 // ---------- profiles, saves, NAS ----------
@@ -178,7 +241,7 @@ let nasPending = false;
 /** Sync saves with the NAS, unless a game is being played right now (then later). */
 async function syncNas() {
   if (!config.data.nas?.enabled) return nas.status;
-  if (pc?.current || launcher.active()) { nasPending = true; return nas.status; }
+  if (pc?.current || launcher.active() || guide?.gameId) { nasPending = true; return nas.status; }
   nasPending = false;
   profiles.flush();
   send('nas', { ...nas.status, state: 'syncing' });
@@ -190,6 +253,7 @@ async function syncNas() {
 
 /** Back+Start or Guide: suspend whatever is playing and show Couchbox. */
 async function goHome() {
+  if (guide) return guideAction('home');
   if (pc.current) {
     pc.finish(pc.current);
     send('home', {});
@@ -229,10 +293,12 @@ function startXInput() {
       let msg;
       try { msg = JSON.parse(line); } catch { continue; }
       if (msg.type === 'pads') { lastPads = msg.pads; send('pads', lastPads); }
-      else if (msg.type === 'combo' || msg.type === 'guide') goHome();
+      else if (msg.type === 'combo') goHome();
+      else if (msg.type === 'guide') guideAction('toggle');
     }
   });
-  xinput.on('exit', () => { xinput = null; setTimeout(() => { if (!app.isQuitting) startXInput(); }, 5000); });
+  xinput.on('error', () => send('toast', { kind: 'error', text: 'XInput unavailable · Use Ctrl+Alt+G for Guide' }));
+  xinput.on('close', () => { xinput = null; setTimeout(() => { if (!app.isQuitting) startXInput(); }, 5000); });
 }
 
 // ---------- window ----------
@@ -248,7 +314,7 @@ function createWindow() {
     show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   });
-  win.once('ready-to-show', () => { win.show(); win.focus(); });
+  win.once('ready-to-show', () => { if (win) bringToFront(); });
   if (isDev) win.loadURL('http://localhost:5173');
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -259,6 +325,7 @@ app.on('second-instance', bringToFront);
 
 app.whenReady().then(() => {
   const dir = app.getPath('userData');
+  const freshInstall = !fs.existsSync(path.join(dir, 'config.json'));
   config = new JsonFile(dir, 'config.json', DEFAULT_CONFIG);
   config.data = { ...structuredClone(DEFAULT_CONFIG), ...config.data, igdb: { ...DEFAULT_CONFIG.igdb, ...config.data.igdb }, nas: { ...DEFAULT_CONFIG.nas, ...config.data.nas } };
   library = new JsonFile(dir, 'library.json', { games: [], scannedAt: null });
@@ -269,6 +336,7 @@ app.whenReady().then(() => {
   metadata = new Metadata(dir, metaCache);
 
   const onExit = ({ game, playedMs, endedAt, error, profileId }) => {
+    if (guide?.gameId === game.id) { guide = null; send('guide', null); }
     const secs = Math.max(0, Math.round(playedMs / 1000));
     const pd = profiles.profileData(profileId || profiles.activeId);
     const pt = pd.data.playtime[game.id] || { seconds: 0, lastPlayed: null, sessions: 0 };
@@ -302,7 +370,7 @@ app.whenReady().then(() => {
     else if (u.host === 'local') {
       file = decodeURIComponent(u.pathname.slice(1));
       // Only serve art files that belong to a scanned game.
-      if (!library.data.games.some((g) => g.localArt === file)) return new Response('forbidden', { status: 403 });
+      if (!library.data.games.some((g) => [g.localArt, g.localHero, g.localLogo].includes(file))) return new Response('forbidden', { status: 403 });
     } else return new Response('not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString()).then((res) => {
       const headers = new Headers(res.headers);
@@ -311,19 +379,38 @@ app.whenReady().then(() => {
     });
   });
 
-  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!config.data.startOnLogin });
+  audio = createAudio(helpersDir);
+  const installed = process.platform === 'win32' && app.isPackaged &&
+    fs.existsSync(path.join(path.dirname(process.execPath), 'Uninstall Couchbox.exe'));
+  if (freshInstall && installed) {
+    config.data.startOnLogin = true;
+    config.save();
+  }
+  updates = createUpdates(installed ? require('electron-updater').autoUpdater : null,
+    () => !!(launching || pc.current || launcher.list().length || batch || nas.status.state === 'syncing'), send);
+  const checkUpdates = () => { if (installed && config.data.autoUpdate !== false) updates('check'); };
+  setTimeout(checkUpdates, 15000);
+  setInterval(checkUpdates, 6 * 3600000);
+  if (app.isPackaged && process.platform === 'win32') app.setLoginItemSettings({ openAtLogin: !!config.data.startOnLogin });
   powerSaveBlocker.start('prevent-display-sleep');
 
-  rescan(!!library.data.scannedAt).catch(e => send('toast', { kind: 'error', text: e.message }));
-  linkSaves();
-  syncNas();
-  setInterval(() => { if (config.data.nas?.enabled) syncNas(); }, 15 * 60 * 1000);
   createWindow();
+  globalShortcut.register('CommandOrControl+Alt+G', () => guideAction('toggle'));
+  // Show the startup animation before scanning drives or connecting to a NAS.
+  win.webContents.once('did-finish-load', () => {
+    rescan(!!library.data.scannedAt).then(pollSteam).catch(e => send('toast', { kind: 'error', text: e.message }));
+    linkSaves();
+    syncNas();
+    setInterval(() => pollSteam().catch(console.error), 30000);
+    setInterval(() => { if (config.data.nas?.enabled) syncNas(); }, 15 * 60 * 1000);
+  });
   startXInput();
 });
 
 app.on('before-quit', () => {
   app.isQuitting = true;
+  audio?.stop();
+  globalShortcut.unregisterAll();
   pc?.current?.observer?.kill();
   xinput?.kill();
   for (const f of [config, library, metaCache, profiles]) f?.flush();
@@ -334,9 +421,22 @@ app.on('window-all-closed', () => app.quit());
 
 ipcMain.handle('state', () => fullState());
 ipcMain.handle('downloads', async () => {
-  const transfers = storePaths ? await steamApps(storePaths.steam, true) : [];
-  return batchProgress ? [batchProgress, ...transfers] : transfers;
+  const transfers = await pollSteam();
+  const art = artwork?.entries() || [];
+  return [...transfers, ...art];
 });
+ipcMain.handle('queue', async (_e, action, id) => {
+  if (action === 'steam') {
+    await shell.openExternal('steam://open/downloads');
+    return;
+  }
+  artwork?.control(action, id);
+});
+ipcMain.handle('audio', (_e, action) => audio.command(action));
+ipcMain.handle('guide:action', (_e, action) => {
+  if (['toggle', 'home', 'close', 'back'].includes(action)) return guideAction(action);
+});
+ipcMain.handle('updates', (_e, action) => updates(action));
 ipcMain.handle('rescan', () => rescan());
 ipcMain.handle('meta:fetchAll', (_e, force) => fetchAllMetadata(!!force));
 ipcMain.handle('meta:fetch', async (_e, id) => {
@@ -353,8 +453,9 @@ ipcMain.handle('config:save', (_e, patch) => {
   if (managedSaves()) linkSaves();
   else if (wasManaged) saves.unlinkAll(config.data, emulatorStatus(config.data), profiles.activeId);
   if (patch.nas) syncNas();
+  if (patch.autoUpdate) updates('check');
   if (patch.igdb || patch.autoMetadata) autoMetadata();
-  if ('startOnLogin' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!patch.startOnLogin });
+  if ('startOnLogin' in patch && app.isPackaged && process.platform === 'win32') app.setLoginItemSettings({ openAtLogin: !!patch.startOnLogin });
   return fullState();
 });
 
@@ -377,7 +478,7 @@ ipcMain.handle('game:settings', (_e, id, settings) => {
 ipcMain.handle('game:launch', async (_e, id) => {
   const g = library.data.games.find((x) => x.id === id);
   if (!g) return { ok: false, error: 'Game not found. Try rescanning.' };
-  if (launching || pc.current || launcher.active()) return { ok: false, error: 'A game is already starting or running.' };
+  if (guide || guideBusy || launching || pc.current || launcher.active()) return { ok: false, error: 'A game is already starting or running.' };
   launching = true;
   try {
     if (g.pc) {

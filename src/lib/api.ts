@@ -1,4 +1,4 @@
-import type { AppState, CouchboxApi, Game } from './types';
+import type { GuideState, AppState, CouchboxApi, Game } from './types';
 
 // Abstract placeholder "box art" for the browser preview, so the layout can be judged with real-looking covers.
 function mockArt(seed: number, title: string, wide: boolean): string {
@@ -14,7 +14,7 @@ function mockArt(seed: number, title: string, wide: boolean): string {
   const label = wide ? '' : `<text x='40' y='${h - 70}' font-family='Segoe UI, sans-serif' font-size='46' font-weight='700' fill='white'>${title.replace(/&/g, '&amp;').replace(/'/g, '&#39;').split(':')[0].slice(0, 20)}</text><rect x='40' y='${h - 48}' width='70' height='6' fill='hsl(${h1} 50% 60%)'/>`;
   const svg0 = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='hsl(${h1} 30% 26%)'/><stop offset='1' stop-color='hsl(${h2} 20% 10%)'/></linearGradient></defs><rect width='100%' height='100%' fill='url(#g)'/>${shapes}${hills}${label}</svg>`;
   // Real box art is used in the app; the preview keeps placeholders muted.
-  const svg = svg0.replace('</svg>', `<rect width='100%' height='100%' fill='#1d1e22' opacity='.55'/>${label}</svg>`);
+  const svg = svg0.replace('</svg>', `<rect width='100%' height='100%' fill='#1d1e22' opacity='.14'/>${label}</svg>`);
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 
@@ -48,7 +48,7 @@ function mockApi(): CouchboxApi {
   const games: Game[] = sample.map(([system, title, description, rating, seconds], i) => ({
     id: 'g' + i, system, name: title, title, file: `C:\\ROMs\\${system}\\${title}.iso`,
     meta: { found: true, title, description, rating, ratingCount: 120, year: 1994 + i * 2, genres: ['Adventure', 'Action'], developer: 'Studio ' + (i + 1), modes: ['Single player'] },
-    cover: mockArt(i, title, false), hero: i % 3 === 0 ? mockArt(i, title, true) : null,
+    cover: mockArt(i, title, false), hero: i % 3 === 1 ? mockArt(i, title, true) : null,
     playtime: { seconds, lastPlayed: seconds ? now - i * 86400000 * 1.5 : null, sessions: seconds ? 3 + i : 0 },
     addedAt: now - i * 86400000 * 3,
     settings: i === 1 ? { scale: 3, favorite: true } : {},
@@ -81,12 +81,26 @@ function mockApi(): CouchboxApi {
       { id: 'dolphin', name: 'Dolphin', supported: true, dirs: [{ name: 'GC', path: 'C:\\Users\\you\\AppData\\Roaming\\Dolphin Emulator\\GC', state: 'linked' }] },
       { id: 'retroarch', name: 'RetroArch', supported: true, dirs: [{ name: 'saves + states', path: 'Set per launch', state: 'linked' }] },
     ],
-    platform: 'web', version: '0.2.0-preview',
+    platform: 'web', version: '0.4.0-preview',
   };
+  let guide: ((p: GuideState | null) => void) | undefined;
+  let open = false;
+  const audio = { index: 0, names: ['Living room TV', 'Headphones'], volume: 35, muted: false };
   const noop = () => () => {};
   return {
     state: async () => state,
     downloads: async () => [],
+    queue: async () => {},
+    onBatchEnded: noop, onUpdate: noop,
+    updates: async () => ({ phase: 'unavailable' }),
+    audio: async action => {
+      if (action === 'mute') audio.muted = !audio.muted;
+      if (action === 'next' || action === 'prev') audio.index = 1 - audio.index;
+      if (action === 'up' || action === 'down') audio.volume = Math.min(100, Math.max(0, audio.volume + (action === 'up' ? 5 : -5)));
+      return { ...audio };
+    },
+    guide: async action => { open = action === 'toggle' && !open; guide?.(open ? { pc: false } : null); },
+    onGuide: cb => { guide = cb; return () => { guide = undefined; }; },
     rescan: async () => state,
     fetchAllMetadata: async () => ({ ok: false, error: 'Preview mode: metadata needs the desktop app.' }),
     fetchMetadata: async (id) => state.games.find((g) => g.id === id) || null,
@@ -103,7 +117,7 @@ function mockApi(): CouchboxApi {
     removeProfile: async (id) => { state.profiles = state.profiles.filter((p) => p.id !== id); return { ...state }; },
     switchProfile: async (id) => { state.activeProfile = id; return { ok: true, state: { ...state } }; },
     syncNas: async () => state.nas,
-    onPads: noop, onState: noop, onCover: noop, onNas: noop, onSessions: noop, onHome: noop, onGuide: noop, onGameStarted: noop, onGameEnded: noop, onMetaProgress: noop, onToast: noop,
+    onPads: noop, onState: noop, onCover: noop, onNas: noop, onSessions: noop, onHome: noop, onGameStarted: noop, onGameEnded: noop, onMetaProgress: noop, onToast: noop,
   };
 }
 

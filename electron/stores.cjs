@@ -52,7 +52,7 @@ function pairs(text) {
     .map(([, key, value]) => [key.toLowerCase(), value.replace(/\\(["\\])/g, '$1')]);
 }
 
-async function steamApps(root, transfersOnly = false) {
+async function steamApps(root, transfersOnly = false, watch) {
   const folders = pairs(await read(path.join(root, 'steamapps', 'libraryfolders.vdf')));
   const libraries = new Set([root, ...folders.filter(([k,v]) => (k === 'path' || /^\d+$/.test(k)) && path.isAbsolute(v)).map(([,v]) => v)]);
   const result = new Map();
@@ -68,15 +68,34 @@ async function steamApps(root, transfersOnly = false) {
         if (transfersOnly) {
           const transfer = steamTransfer(a, flags);
           if (transfer) result.set(a.appid, transfer);
+          else if (flags === 4 && watch?.has('steam-' + a.appid)) {
+            result.set(a.appid, { id: 'steam-' + a.appid, name: a.name, phase: 'Installed' });
+          }
           return;
         }
         if (!(flags & 4) || !a.installdir || /[\\/:]/.test(a.installdir) || /^\.+$/.test(a.installdir)) return;
         const file = path.join(apps, 'common', a.installdir);
         if (!(await directory(file))) return;
         const cache = path.join(root, 'appcache', 'librarycache');
-        const art = [path.join(cache, a.appid, 'library_600x900.jpg'), path.join(cache, a.appid + '_library_600x900.jpg')];
-        const localArt = await fs.access(art[0]).then(() => art[0], () => fs.access(art[1]).then(() => art[1], () => null));
-        result.set(a.appid, { system: 'steam', appId: a.appid, name: a.name, file, localArt });
+        const sub = path.join(cache, a.appid);
+        const names = await files(sub);
+        async function art(stem, ext) {
+          const candidates = [path.join(sub, stem + ext), path.join(cache, a.appid + '_' + stem + ext)];
+          for (const file of candidates) {
+            try { if ((await fs.stat(file)).isFile()) return file; } catch {}
+          }
+          // Newer Steam clients store language variants under an asset folder.
+          if (names.includes(stem)) {
+            const folder = path.join(sub, stem);
+            const first = (await files(folder)).find(n => /\.(jpg|png|webp)$/i.test(n));
+            if (first) return path.join(folder, first);
+          }
+          return null;
+        }
+        const [localArt, localHero, localLogo] = await Promise.all([
+          art('library_600x900', '.jpg'), art('library_hero', '.jpg'), art('logo', '.png'),
+        ]);
+        result.set(a.appid, { system: 'steam', appId: a.appid, name: a.name, file, localArt, localLogo, localHero });
       }));
     }
   }

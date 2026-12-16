@@ -8,6 +8,12 @@ const on = (channel) => (cb) => {
 
 contextBridge.exposeInMainWorld('couchbox', {
   state: () => ipcRenderer.invoke('state'),
+  audio: action => ipcRenderer.invoke('audio', action),
+  guide: action => ipcRenderer.invoke('guide:action', action),
+  queue: (action, id) => ipcRenderer.invoke('queue', action, id),
+  updates: action => ipcRenderer.invoke('updates', action),
+  onUpdate: on('update'),
+  onBatchEnded: on('batch-ended'),
   downloads: () => ipcRenderer.invoke('downloads'),
   rescan: () => ipcRenderer.invoke('rescan'),
   fetchAllMetadata: (force) => ipcRenderer.invoke('meta:fetchAll', force),

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AppState, Game } from './lib/types';
+import type { AppState, Game, GuideState } from './lib/types';
 import { api } from './lib/api';
 import { useLayer } from './lib/useLayer';
 import { sound } from './lib/sound';
+import { Guide } from './screens/Guide';
 import { Downloads } from './screens/Downloads';
 import { Home } from './screens/Home';
 import { GameDetail } from './screens/GameDetail';
@@ -17,6 +18,8 @@ interface Toast { id: number; text: string; kind: string }
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
+  const [guide, setGuide] = useState<GuideState | null>(null);
+  const [starting, setStarting] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
   // Loading screen shown above everything while a game starts, resumes or closes.
   const [cover, setCover] = useState<{ phase: string; gameId: string } | null>(null);
@@ -28,11 +31,21 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const timer = setTimeout(() => setStarting(false), 1850);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Home' && !e.repeat && !(e.target instanceof HTMLInputElement)) api.guide('toggle');
+    };
+    window.addEventListener('keydown', key);
     api.state().then((s) => {
+      if (s.config.bootAnimation === false || matchMedia('(prefers-reduced-motion: reduce)').matches) setStarting(false);
       setState(s);
       if (s.config.askProfileOnStart && s.profiles.length > 1) setOverlay({ kind: 'profiles', startup: true });
     });
     const offs = [
+      api.onGuide(g => {
+        if (g) setStarting(false);
+        setGuide(g);
+      }),
       api.onState((s) => setState(s)),
       api.onCover((c) => setCover(c.phase === 'ready' || c.phase === 'done' ? null : c)),
       api.onNas((nas) => setState((s) => (s ? { ...s, nas } : s))),
@@ -49,7 +62,7 @@ export function App() {
       api.onMetaProgress((p) => setState((s) => s ? { ...s, games: s.games.map((g) => (g.id === p.game.id ? p.game : g)) } : s)),
       api.onToast((t) => toast(t.text, t.kind)),
     ];
-    return () => offs.forEach((o) => o());
+    return () => { clearTimeout(timer); window.removeEventListener('keydown', key); offs.forEach(o => o()); };
   }, [toast]);
 
   const updateGame = (g: Game) => setState((s) => (s ? { ...s, games: s.games.map((x) => (x.id === g.id ? g : x)) } : s));
@@ -67,7 +80,13 @@ export function App() {
 
   useLayer(() => true, !!cover);
 
-  if (!state) return <div className="boot"><div className="boot-logo">Couchbox</div></div>;
+  useLayer(() => setStarting(false), starting);
+  if (!state || starting) return (
+    <div className="boot intro">
+      <div className="brand-mark"><i /><i /><i /></div>
+      <div className="boot-word">couchbox</div>
+    </div>
+  );
 
   const detailGame = overlay?.kind === 'detail' ? state.games.find((g) => g.id === overlay.id) : undefined;
   const coverGame = cover ? state.games.find((g) => g.id === cover.gameId) : undefined;
@@ -76,12 +95,12 @@ export function App() {
     <div className="app">
       <Home
         state={state}
-        active={!overlay && !cover}
+        active={!overlay && !cover && !guide}
         onOpen={(g) => setOverlay({ kind: 'detail', id: g.id })}
         onLaunch={launch}
         onCloseGame={closeGame}
         onToggleFavorite={async (g) => { const n = await api.saveGameSettings(g.id, { favorite: !g.settings.favorite }); if (n) updateGame(n); }}
-        onNav={(s) => setOverlay({ kind: s } as Overlay)}
+        onNav={(s) => s === 'guide' ? api.guide('toggle') : setOverlay({ kind: s } as Overlay)}
       />
       {detailGame && <GameDetail state={state} game={detailGame} onClose={() => setOverlay(null)} onLaunch={launch} onUpdate={updateGame} toast={toast} />}
       {overlay?.kind === 'downloads' && <Downloads onClose={() => setOverlay(null)} />}
@@ -89,6 +108,7 @@ export function App() {
       {overlay?.kind === 'settings' && <Settings state={state} onOpenProfiles={() => setOverlay({ kind: 'profiles' })} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
       {overlay?.kind === 'profiles' && <Profiles state={state} startup={overlay.startup} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
       {overlay?.kind === 'power' && <PowerMenu suspended={state.sessions.length} onClose={() => setOverlay(null)} />}
+      {guide && <Guide state={state} guide={guide} />}
       {coverGame && cover && (
         <div className="launch-splash">
           <Cover game={coverGame} system={state.systems.find((s) => s.id === coverGame.system)} size="lg" />

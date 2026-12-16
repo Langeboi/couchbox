@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AppState, Config } from '../lib/types';
+import type { AppState, Config, UpdateState } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
 import { sound } from '../lib/sound';
 import { api, isPreview } from '../lib/api';
@@ -27,6 +27,18 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
   const inputs = useRef<Record<string, HTMLInputElement | null>>({});
   const listRef = useRef<HTMLDivElement>(null);
   const cfg = state.config;
+  const [update, setUpdate] = useState<UpdateState>({ phase: 'idle' });
+  useEffect(() => {
+    api.updates('status').then(setUpdate);
+    const off = api.onUpdate(setUpdate);
+    const end = api.onBatchEnded(() => setProgress(null));
+    return () => { off(); end(); };
+  }, []);
+  const updateHint = {
+    idle: 'GitHub Releases', unavailable: 'Requires the Windows installer', checking: 'Checking…',
+    downloading: 'Downloading ' + update.percent + '%', ready: 'Version ' + update.version,
+    installing: 'Restarting…', failed: update.message, current: 'Up to date',
+  }[update.phase];
 
   const saveCfg = async (patch: Partial<Config>) => onState(await api.saveConfig(patch));
 
@@ -51,7 +63,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
         setProgress('Starting…');
         const r = await api.fetchAllMetadata(false);
         setProgress(null);
-        if (r.ok) { onState(await api.state()); toast(`Updated ${r.count} games`); } else toast(r.error || 'Failed', 'error');
+        if (r.ok) { onState(await api.state()); if (!r.count && !r.cancelled) toast('Game info is up to date'); } else toast(r.error || 'Failed', 'error');
       },
     },
     { kind: 'header', label: 'Profiles & saves' },
@@ -74,6 +86,10 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
     { kind: 'toggle', id: 'qr', label: 'Quick Resume', value: cfg.quickResume !== false, hint: 'Keep suspended games in memory and continue saved games', save: (v) => saveCfg({ quickResume: v }) },
     { kind: 'action', id: 'qrslots', label: 'Games kept in Quick Resume', hint: `${cfg.quickResumeSlots || 3} (press to change)`, run: () => saveCfg({ quickResumeSlots: ((cfg.quickResumeSlots || 3) % 6) + 1 }) },
     { kind: 'toggle', id: 'login', label: 'Start Couchbox when Windows starts', value: cfg.startOnLogin, save: (v) => saveCfg({ startOnLogin: v }) },
+    { kind: 'toggle', id: 'boot', label: 'Boot animation', value: cfg.bootAnimation !== false, save: v => saveCfg({ bootAnimation: v }) },
+    { kind: 'toggle', id: 'update', label: 'Automatically download Couchbox updates', value: cfg.autoUpdate !== false, hint: 'Restart when you choose', save: v => saveCfg({ autoUpdate: v }) },
+    { kind: 'action', id: 'check', label: update.phase === 'ready' ? 'Restart and install update' : 'Check for updates', hint: updateHint,
+      run: async () => setUpdate(await api.updates(update.phase === 'ready' ? 'install' : 'check')) },
     { kind: 'header', label: 'Emulators' },
     ...state.emulators.map((e): Row => ({
       kind: 'text', id: 'emu-' + e.id, label: e.name, value: cfg.emulators[e.id]?.path || '',

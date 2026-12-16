@@ -1,7 +1,7 @@
 {
   "name": "couchbox",
   "productName": "Couchbox",
-  "version": "0.3.0-preview.1",
+  "version": "0.4.0",
   "description": "Controller-first living room frontend for PC games and emulators on Windows",
   "main": "electron/main.cjs",
   "license": "MIT",
@@ -10,7 +10,8 @@
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env COUCHBOX_DEV=1 electron .\"",
     "build": "tsc --noEmit && vite build",
     "start": "electron .",
-    "dist": "npm run build && electron-builder --win nsis portable",
+    "dist": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "dist:portable": "npm run build && electron-builder --win portable --x64 --publish never",
     "web": "vite"
   },
   "build": {
@@ -36,13 +37,21 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Couchbox-Setup-${version}.${ext}"
     },
     "directories": {
       "output": "release"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Langeboi",
+      "repo": "couchbox",
+      "releaseType": "draft"
     }
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

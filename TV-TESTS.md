@@ -28,3 +28,11 @@ Proposed test plan for Windows 11. The physical Windows and controller checks ar
 - **Controllers.** Test USB and Bluetooth, two pads, a mid-game disconnect and unavailable battery data. Distinguish unknown charge from empty. Verify holding a direction scrolls consistently and one press never doubles under Steam Input.
 - **TV interface.** At 1080p and 4K check text, safe margins, clear focus and readable status from the sofa. Reach settings, search, downloads, sleep and exit with a controller. Back must escape every modal.
 - **Recovery.** Verify Exit to desktop and disabling startup before enabling daily use. Simulate a failed app start in a test profile and confirm Windows remains accessible. Keep shell replacement off until recovery is proven.
+
+## 0.4.0 Windows checks
+
+- **Boot** — verify a new installer setup launches once after sign-in. Turn off startup, reboot and verify the preference persists. Check migration from an existing setup where startup was disabled. Skip the intro with A.
+- **Cinematic** — test a Steam title with cached art, a ROM with sidecar logo and background and a title without images. Navigate rapidly, then confirm the artwork matches the last title.
+- **Guide** — open from a fullscreen emulator, mute and unmute at low volume, switch between the TV and headset, inspect Controllers and return to play. Repeat with a paused PC game. Check that the PC game stays open. Confirm Back + Start still returns Home.
+- **Downloads** — observe Steam bytes and throughput across pause, resume, install and completion. Interrupt a drive connection and check for false completion notices. Pause the artwork batch, prioritize another game, resume, then cancel with confirmation.
+- **Updates** — on a test PC install a previous compatible build and publish a newer test release in a test repository configured in the build. Verify download progress and that closing the app alone never installs it. With an emulator suspended verify restart is refused. Finish the game and confirm restart. Verify the upgraded version, settings, library and saves.
