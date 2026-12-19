@@ -46,7 +46,8 @@ Sign in to your game launchers and finish any first-run prompts. Couchbox refres
 | --- | --- | --- |
 | Steam | Reads the Steam registry location, libraryfolders.vdf and installed app manifests across libraries. Uses local portrait art when available. | Set the folder containing Steam.exe in Settings if detection fails. Some tools also have manifests. |
 | Epic Games | Reads completed installations from EpicGamesLauncher manifests in ProgramData. | Games without a launch executable in the manifest are skipped. |
-| EA app (experimental) | Looks for Origin Games registry entries with an install directory and uses the EA launch protocol. | Missing or obsolete offer IDs can prevent discovery or launch. For a known offer ID, add an entry like the one below to config.json. |
+| EA app (experimental) | Looks for Origin Games registry entries, and for `__Installer\installerdata.xml` in EA game folders (from Windows' installed programs and the `EA Games` folders). Uses the EA launch protocol. | Missing or obsolete offer IDs can prevent discovery or launch. For a known offer ID, add an entry like the one below to config.json. |
+| Rockstar Games (experimental) | Reads `HKLM\SOFTWARE\WOW6432Node\Rockstar Games` and starts the title's own bootstrapper (for example `PlayGTAV.exe` or `PlayRDR2.exe`), which hands over to the Rockstar Games Launcher. | Only titles with a known bootstrapper are listed. A Rockstar game bought on Steam or Epic appears once, under that store. |
 
 With Couchbox closed, merge this property into `%APPDATA%\Couchbox\config.json`, substituting your actual title, folder and offer ID.
 

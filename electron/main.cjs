@@ -2,7 +2,7 @@ const { app, globalShortcut, shell, BrowserWindow, ipcMain, protocol, net, power
 const path = require('path');
 const fs = require('fs');
 const { spawn, execFile } = require('child_process');
-const { pathToFileURL } = require('url');
+const { pathToFileURL, fileURLToPath } = require('url');
 const { JsonFile, DEFAULT_CONFIG } = require('./store.cjs');
 const { SYSTEMS } = require('./emulators.cjs');
 const { scanLibrary } = require('./scanner.cjs');
@@ -124,6 +124,13 @@ function fullState() {
     platform: process.platform,
     version: app.getVersion(),
   };
+}
+
+// Store protocols go to their client. Rockstar's bootstrapper is a file the scan found.
+async function openStoreLink(url) {
+  if (!url.startsWith('file:')) return shell.openExternal(url);
+  const error = await shell.openPath(fileURLToPath(url));
+  if (error) throw new Error(error);
 }
 
 function rescan(pcOnly = false) {
@@ -375,7 +382,7 @@ app.whenReady().then(() => {
     send('game-ended', { gameId: game.id, seconds: secs, error, game: gameView(game) });
   };
   pc = new PcSession({
-    helpersDir, open: url => shell.openExternal(url), onExit,
+    helpersDir, open: openStoreLink, onExit,
     onHome: () => send('home', {}),
     target: id => outputTarget(screen, id === 'couchbox' ? config.data.displayId : id).point,
     onCover: event => {

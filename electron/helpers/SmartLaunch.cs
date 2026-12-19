@@ -155,6 +155,7 @@ namespace SmartLaunch {
         case "steam": return exe == "steam.exe" || exe == "steamwebhelper.exe";
         case "epic": return exe == "epicgameslauncher.exe" || exe == "epicwebhelper.exe";
         case "ea": return exe == "eadesktop.exe" || exe == "ealauncher.exe" || exe == "origin.exe";
+        case "rockstar": return exe == "launcher.exe" || exe == "launcherpatcher.exe" || exe == "socialclubhelper.exe";
         default: return false;
       }
     }

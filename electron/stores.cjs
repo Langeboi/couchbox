@@ -1,20 +1,38 @@
 const fs = require('node:fs/promises');
+const { existsSync } = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { execFile } = require('node:child_process');
 
 const stores = [
   { id: 'steam', name: 'Steam', color: '#66c0f4' },
   { id: 'epic', name: 'Epic Games', color: '#b8b8ba' },
   { id: 'ea', name: 'EA app', color: '#ff684d' },
+  { id: 'rockstar', name: 'Rockstar Games', color: '#fcaf17' },
 ];
 
+// Rockstar has no launch protocol. Each title ships a small bootstrapper that
+// starts the Rockstar Games Launcher, which then starts the game. Only these
+// known files, inside a folder found by the scan, are ever opened.
+const rockstarBootstrappers = ['PlayGTAV.exe', 'PlayRDR2.exe', 'PlayRDR.exe', 'PlayGTAIV.exe', 'PlayMaxPayne3.exe', 'LANoire.exe'];
+
+function rockstarBootstrapper(folder) {
+  if (typeof folder !== 'string' || !path.isAbsolute(folder)) return null;
+  return rockstarBootstrappers.find(exe => existsSync(path.join(folder, exe))) || null;
+}
+
 // Never execute a manifest's command line or open a URL supplied by the renderer.
-function launchUrl({ system, appId }) {
+function launchUrl(game) {
+  const { system, appId } = game;
   if (system === 'steam' && /^\d+$/.test(appId)) return 'steam://rungameid/' + appId;
   if (system === 'epic' && /^[\w.-]+$/.test(appId))
     return 'com.epicgames.launcher://apps/' + appId + '?action=launch&silent=true';
   if (system === 'ea' && /^[\w.:-]+$/.test(appId))
     return 'origin2://game/launch?offerIds=' + encodeURIComponent(appId);
+  if (system === 'rockstar' && /^[\w.-]+$/.test(appId)) {
+    const exe = rockstarBootstrapper(game.file);
+    if (exe) return pathToFileURL(path.join(game.file, exe)).href;
+  }
   throw new Error('Invalid launcher or game ID. Try rescanning.');
 }
 
@@ -43,7 +61,31 @@ async function locations(helpersDir, config) {
     steam: config.steamRoot || reg.steam || path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam'),
     epic: path.join(process.env.ProgramData || 'C:\\ProgramData', 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests'),
     ea: [...(reg.ea || []), ...(Array.isArray(config.eaGames) ? config.eaGames : [])],
+    eaFolders: [...(reg.eaFolders || []), ...await subfolders(eaRoots())],
+    rockstar: reg.rockstar || [],
   };
+}
+
+// The EA app's default install folders.
+function eaRoots() {
+  return [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)
+    .flatMap(dir => ['EA Games', 'Origin Games'].map(name => path.join(dir, name)));
+}
+async function subfolders(roots) {
+  const out = [];
+  for (const root of roots) for (const name of await files(root)) out.push(path.join(root, name));
+  return out;
+}
+
+// EA's own game list is encrypted, but every EA app and Origin install keeps
+// __Installer\installerdata.xml, which names the game and its offer IDs.
+async function eaInstall(folder) {
+  const xml = await read(path.join(folder, '__Installer', 'installerdata.xml'));
+  const offerId = xml.match(/<contentID>\s*([\w.:-]+)\s*<\/contentID>/i)?.[1];
+  if (!offerId) return null;
+  const title = xml.match(/<gameTitle[^>]*locale="en_US"[^>]*>([^<]+)</i)?.[1] || xml.match(/<gameTitle[^>]*>([^<]+)</i)?.[1];
+  const name = (title || path.basename(folder)).replace(/&amp;/g, '&').replace(/&apos;/g, "'").replace(/[™®]/g, '').trim();
+  return { name, folder, offerId };
 }
 
 // Extract quoted scalar pairs only. Steam escapes backslashes in library paths.
@@ -114,7 +156,7 @@ function steamTransfer(a, flags) {
   return { id: 'steam-' + a.appid, name: a.name, phase, total: known ? total : null, done: known ? done : null };
 }
 
-async function scanStores({ steam, epic, ea }) {
+async function scanStores({ steam, epic, ea = [], eaFolders = [], rockstar = [] }) {
   const games = await steamApps(steam);
   for (const item of await files(epic)) {
     if (!/\.item$/i.test(item)) continue;
@@ -123,17 +165,31 @@ async function scanStores({ steam, epic, ea }) {
     if (!m?.LaunchExecutable || m.bIsIncompleteInstall || m.bIsApplication === false || m.bIsDLC || m.bIsExecutable === false) continue;
     games.push({ system: 'epic', appId: m.AppName, name: m.DisplayName, file: m.InstallLocation });
   }
+  const key = dir => typeof dir === 'string' ? path.resolve(dir).replace(/[\\/]+$/, '').toLowerCase() : '';
+  const eaKnown = new Set(ea.filter(Boolean).map(g => key(g.folder)));
+  for (const folder of new Set(eaFolders)) {
+    if (typeof folder !== 'string' || !path.isAbsolute(folder) || eaKnown.has(key(folder))) continue;
+    const g = await eaInstall(folder);
+    if (g) { ea.push(g); eaKnown.add(key(folder)); }
+  }
   for (const g of ea) {
     if (g) games.push({ system: 'ea', appId: g.offerId, name: g.name, file: g.folder });
+  }
+  // A Rockstar title bought on Steam or Epic also registers with Rockstar. Keep the store copy.
+  const owned = new Set(games.map(g => key(g.file)));
+  for (const g of rockstar) {
+    if (!g || owned.has(key(g.folder))) continue;
+    const appId = String(g.name || '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '');
+    games.push({ system: 'rockstar', appId, name: g.name, file: g.folder });
   }
   const unique = new Map();
   for (const g of games) {
     if (typeof g.name !== 'string' || !g.name.trim() || typeof g.appId !== 'string' || !(await directory(g.file))) continue;
-    try { launchUrl(g); } catch { continue; }
+    try { if (!launchUrl(g)) continue; } catch { continue; }
     const id = g.system + '-' + g.appId.replaceAll(':', '~');
     unique.set(id, { ...g, id, pc: true });
   }
   return [...unique.values()];
 }
 
-module.exports = { stores, locations, scanStores, steamApps, launchUrl };
+module.exports = { stores, locations, scanStores, steamApps, launchUrl, eaInstall };

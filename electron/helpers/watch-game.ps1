@@ -1,6 +1,6 @@
 param(
   [Parameter(Mandatory=$true)][string]$Folder,
-  [ValidateSet('steam','ea','epic')][string]$Store,
+  [ValidateSet('steam','ea','epic','rockstar')][string]$Store,
   [string]$Target = 'none',
   [int]$ShowLauncher = 0, [int]$Mouse = 1, [int]$Borderless = 0
 )

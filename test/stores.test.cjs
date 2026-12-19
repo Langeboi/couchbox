@@ -132,3 +132,45 @@ test('returning Home during emulator startup cannot hide Couchbox again', { skip
   await launcher.resume(game.id);
   assert.deepEqual(phases, ['starting', 'resuming', 'ready']);
 });
+
+test('EA games found by installerdata.xml and Rockstar games through their bootstrapper', async t => {
+  const f = await fixture(t);
+  await f.manifest(12, 4);
+  const root = path.dirname(f.steam);
+  const eaGame = path.join(root, 'EA Games', 'Mass Effect');
+  const eaKnown = path.join(root, 'EA Games', 'Known');
+  const notEa = path.join(root, 'EA Games', 'Empty');
+  for (const dir of [path.join(eaGame, '__Installer'), path.join(eaKnown, '__Installer'), notEa]) await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(eaGame, '__Installer', 'installerdata.xml'),
+    '<DiPManifest><gameTitles><gameTitle locale="en_US">Mass Effect™ Legendary Edition</gameTitle></gameTitles>' +
+    '<contentIDs><contentID>Origin.OFR.50.0004174</contentID><contentID>1018910</contentID></contentIDs></DiPManifest>');
+  await fs.writeFile(path.join(eaKnown, '__Installer', 'installerdata.xml'), '<contentIDs><contentID>999</contentID></contentIDs>');
+  const rdr = path.join(root, 'Rockstar', 'Red Dead Redemption 2');
+  const noBoot = path.join(root, 'Rockstar', 'Unknown Title');
+  for (const dir of [rdr, noBoot]) await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(rdr, 'PlayRDR2.exe'), '');
+  f.ea.push({ name: 'Known', folder: eaKnown, offerId: 'Origin.OFR:1' });
+  f.eaFolders = [eaGame, eaKnown, notEa, 'relative\\path'];
+  f.rockstar = [
+    { name: 'Red Dead Redemption 2', folder: rdr },
+    { name: 'Unknown Title', folder: noBoot },
+    { name: 'Grand Theft Auto V', folder: f.folder }, // also owned on Steam
+  ];
+  const games = await scanStores(f);
+  assert.deepEqual(games.map(g => [g.id, g.name]), [
+    ['steam-12', 'Test Game'],
+    ['ea-Origin.OFR~1', 'Known'],
+    ['ea-Origin.OFR.50.0004174', 'Mass Effect Legendary Edition'],
+    ['rockstar-Red-Dead-Redemption-2', 'Red Dead Redemption 2'],
+  ]);
+  assert.equal(launchUrl(games[2]), 'origin2://game/launch?offerIds=Origin.OFR.50.0004174');
+  assert.equal(launchUrl(games[3]), require('node:url').pathToFileURL(path.join(rdr, 'PlayRDR2.exe')).href);
+});
+
+test('Rockstar links only open a known bootstrapper inside the scanned folder', async t => {
+  const f = await fixture(t);
+  await fs.writeFile(path.join(f.folder, 'evil.exe'), '');
+  assert.throws(() => launchUrl({ system: 'rockstar', appId: 'GTA', file: f.folder }));
+  assert.throws(() => launchUrl({ system: 'rockstar', appId: 'GTA', file: 'relative' }));
+  assert.throws(() => launchUrl({ system: 'rockstar', appId: '../x', file: f.folder }));
+});
