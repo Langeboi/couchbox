@@ -20,6 +20,9 @@ jobs:
           if ($version -notmatch '^\d+\.\d+\.\d+$' -or "v$version" -ne $env:GITHUB_REF_NAME) { throw 'Check version and tag' }
       - run: npm ci
       - run: npm test
+      - name: Smart Launch tracker (Windows PowerShell)
+        shell: cmd
+        run: powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File test\smart-launch.ps1
       - run: npm run dist
       - name: Create draft with updater metadata
         env:

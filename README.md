@@ -127,7 +127,7 @@ Windows installer builds check Langeboi/couchbox for stable updates shortly afte
 
 The updater needs a published GitHub release newer than the running app. Each release needs the installer, matching `.exe.blockmap` and `latest.yml` at the release root. Never mix files from different builds. The updater verifies SHA-512 from the release metadata. These unsigned builds rely on the security of the GitHub repository and release account.
 
-For maintainers, the Windows workflow prepares a draft release when a stable tag matching the package version is pushed, for example `v0.4.1` for `0.4.1`. Review the assets and test on Windows before publishing. Drafts are invisible to the updater.
+For maintainers, the Windows workflow prepares a draft release when a stable tag matching the package version is pushed, for example `v0.4.1` for `0.4.1`. Review the assets and test on Windows before publishing. Drafts are invisible to the updater. Every push to `main` and every pull request also runs the Node tests and production build on Linux, plus the Smart Launch tracker tests under Windows PowerShell 5.1 on a Windows runner.
 
 ## Building from source and adding games
 
