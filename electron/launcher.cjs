@@ -7,6 +7,7 @@
 //  2. On disk (RetroArch, DuckStation): when a game is closed normally the emulator
 //     writes a resume state, and the next launch continues from it, even after a reboot.
 const fs = require('fs');
+const { modeFor } = require('./displays.cjs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { EMULATORS, SYSTEMS } = require('./emulators.cjs');
@@ -121,7 +122,8 @@ class Launcher {
   /**
    * @param {{ helpersDir:string, dataDir:string, onExit:Function, onChange:Function, beforeLaunch?:Function }} opts
    */
-  constructor({ helpersDir, dataDir, onExit, onChange, beforeLaunch, onCover }) {
+  constructor({ helpersDir, dataDir, onExit, onChange, beforeLaunch, onCover, target }) {
+    this.target = target;
     this.onCover = onCover || (() => {});
     this.beforeLaunch = beforeLaunch;
     this.displayScript = path.join(helpersDir, 'display.ps1');
@@ -129,7 +131,7 @@ class Launcher {
     this.dataDir = dataDir;
     this.onExit = onExit;
     this.onChange = onChange;
-    /** @type {Map<string, {child:any, game:any, state:'running'|'suspended'|'closing', startedAt:number, playedMs:number, activeSince:number|null, suspendedAt:number|null, displayMode:any, emulator:string}>} */
+    /** @type {Map<string, {child:any, game:any, state:'running'|'suspended'|'closing', startedAt:number, playedMs:number, activeSince:number|null, suspendedAt:number|null, device:string|null, displaySettings:any, emulator:string}>} */
     this.sessions = new Map();
     this.win32 = process.platform === 'win32';
   }
@@ -151,21 +153,33 @@ class Launcher {
   }
 
   displayModes() {
-    if (!this.win32) return Promise.resolve([{ width: 3840, height: 2160, hz: 60 }, { width: 1920, height: 1080, hz: 60 }, { width: 1280, height: 720, hz: 60 }]);
-    return runHelper(this.displayScript, ['list']).then((r) => (Array.isArray(r) ? r : r ? [r] : []));
+    if (!this.win32) return Promise.resolve([{ width: 3840, height: 2160, hz: 60 }, { width: 2560, height: 1440, hz: 60 }]);
+    return runHelper(this.displayScript, ['list', this.target().point]).then(r => Array.isArray(r) ? r : []);
   }
 
-  async setDisplay(mode) {
-    if (!this.win32) return;
-    if (mode) await runHelper(this.displayScript, ['set', mode.width, mode.height, mode.hz]);
-    else await runHelper(this.displayScript, ['reset']);
+  async applyMode(settings) {
+    if (!this.win32) return null;
+    const target = this.target();
+    const mode = modeFor(settings, target);
+    if (!mode) return null; // Native desktop mode. Do not switch resolution or refresh.
+    const result = await runHelper(this.displayScript, ['set', target.point, mode.width, mode.height, mode.hz]);
+    return result?.ok ? result.device : null;
+  }
+
+  async resetMode(session) {
+    const device = session.device;
+    session.device = null;
+    if (device) await runHelper(this.displayScript, ['reset', device]);
   }
 
   /** Start a game, or resume it if it is already suspended. */
   async launch(config, game, profileId = null) {
     const existing = this.sessions.get(game.id);
     if (existing) {
-      if (existing.state === 'suspended') return this.resume(game.id);
+      if (existing.state === 'suspended') {
+        existing.displaySettings = config.gameSettings?.[game.id];
+        return this.resume(game.id);
+      }
       return { gameId: game.id, resumed: true };
     }
     // Only one game runs at a time: put the current one to sleep first.
@@ -177,17 +191,17 @@ class Launcher {
     while (suspended.length >= max) await this.close(suspended.shift().game.id);
 
     const cmd = buildCommand(config, game, this.dataDir, this.beforeLaunch);
-    const mode = config.gameSettings?.[game.id]?.displayMode || null;
-    if (mode) await this.setDisplay(mode);
+    const displaySettings = config.gameSettings?.[game.id];
+    const device = await this.applyMode(displaySettings);
     const child = spawn(cmd.exe, cmd.args, { cwd: cmd.cwd, detached: false, windowsHide: false, stdio: 'ignore' });
     const now = Date.now();
-    const s = { child, game, state: 'running', startedAt: now, playedMs: 0, activeSince: now, suspendedAt: null, displayMode: mode, emulator: cmd.emulator, profileId };
+    const s = { child, game, state: 'running', startedAt: now, playedMs: 0, activeSince: now, suspendedAt: null, device, displaySettings, emulator: cmd.emulator, profileId };
     this.sessions.set(game.id, s);
     const finish = async (error) => {
       if (this.sessions.get(game.id) !== s) return;
       this.sessions.delete(game.id);
       if (s.activeSince) s.playedMs += Date.now() - s.activeSince;
-      if (s.displayMode && !this.active()) await this.setDisplay(null);
+      if (s.device) await this.resetMode(s);
       this.onExit({ game, playedMs: s.playedMs, startedAt: s.startedAt, endedAt: Date.now(), error, profileId: s.profileId });
       this.onChange();
     };
@@ -200,7 +214,7 @@ class Launcher {
     (async () => {
       if (this.win32) await runHelper(this.procScript, ['waitgame', child.pid, 25]);
       else await new Promise((r) => setTimeout(r, 1500));
-      if (this.sessions.get(game.id) !== s) return; // exited while starting
+      if (this.sessions.get(game.id) !== s || s.interrupted || s.state !== 'running') return;
       this.onCover({ phase: 'ready', gameId: game.id });
       if (this.win32) await runHelper(this.procScript, ['front', child.pid]);
     })();
@@ -213,11 +227,12 @@ class Launcher {
     if (!s || s.state !== 'running') return false;
     if (s.activeSince) { s.playedMs += Date.now() - s.activeSince; s.activeSince = null; }
     s.state = 'suspended';
+    s.interrupted = true;
     s.suspendedAt = Date.now();
     this.onChange();
     if (this.win32) await runHelper(this.procScript, ['suspend', s.child.pid]);
     else s.child.kill('SIGSTOP');
-    if (s.displayMode) await this.setDisplay(null);
+    if (s.device) await this.resetMode(s);
     return true;
   }
 
@@ -226,13 +241,15 @@ class Launcher {
     if (!s || s.state !== 'suspended') return null;
     const act = this.active();
     if (act && act !== s) await this.suspend(act.game.id);
-    if (s.displayMode) await this.setDisplay(s.displayMode);
+    s.device = await this.applyMode(s.displaySettings);
+    if (this.sessions.get(gameId) !== s || s.state !== 'suspended') { await this.resetMode(s); return null; }
     s.state = 'running';
     s.activeSince = Date.now();
     s.suspendedAt = null;
     this.onCover({ phase: 'resuming', gameId });
     if (this.win32) await runHelper(this.procScript, ['resume', s.child.pid]);
     else s.child.kill('SIGCONT');
+    if (this.sessions.get(gameId) !== s || s.state !== 'running') return null;
     this.onCover({ phase: 'ready', gameId });
     this.onChange();
     return { gameId, resumed: true };

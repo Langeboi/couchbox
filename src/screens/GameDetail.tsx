@@ -1,3 +1,4 @@
+import { SmartLaunch } from './SmartLaunch';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppState, DisplayMode, Game, GameSettings } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
@@ -36,9 +37,16 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
   const tint = useCoverColor(game.cover, sys?.color || '#3a3d44');
   const [modes, setModes] = useState<DisplayMode[]>([]);
   const [focus, setFocus] = useState(0);
+  const [smart, setSmart] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { api.displayModes().then(setModes).catch(() => setModes([])); }, []);
+  const display = state.displays.find(d => d.id === state.activeDisplay);
+  useEffect(() => {
+    let active = true;
+    setModes([]);
+    if (!game.pc) api.displayModes().then(m => { if (active) setModes(m); }).catch(() => {});
+    return () => { active = false; };
+  }, [state.activeDisplay, display?.width, display?.height, display?.hz, game.pc]);
 
   const s = game.settings;
   const emuId = s.emulator || sys?.emulator || '';
@@ -50,6 +58,8 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
     if (g) onUpdate(g);
   };
 
+  const outputMode = Object.hasOwn(s.displayModes || {}, state.activeDisplay)
+    ? s.displayModes?.[state.activeDisplay] : display?.primary ? s.displayMode : null;
   const modeKey = (m?: DisplayMode | null) => (m ? `${m.width}x${m.height}@${m.hz}` : 'desktop');
   const modeOptions = useMemo(() => [null, ...modes], [modes]);
 
@@ -73,12 +83,12 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
       } : undefined,
     },
     {
-      id: 'display', label: 'TV output mode', value: s.displayMode ? `${s.displayMode.width} × ${s.displayMode.height} @ ${s.displayMode.hz} Hz` : 'Desktop default',
-      hint: 'Switches the TV resolution while this game runs, then switches back',
+      id: 'display', label: 'Emulator output', value: outputMode ? `${outputMode.width} × ${outputMode.height} @ ${outputMode.hz} Hz` : 'Desktop default',
+      hint: (display?.name || 'Current display') + ' · Temporary override for this screen only',
       cycle: modeOptions.length > 1 ? (d) => {
-        const i = modeOptions.findIndex((m) => modeKey(m) === modeKey(s.displayMode));
+        const i = modeOptions.findIndex((m) => modeKey(m) === modeKey(outputMode));
         const n = modeOptions[(i + d + modeOptions.length) % modeOptions.length];
-        save({ displayMode: n });
+        save({ displayModes: { ...s.displayModes, [state.activeDisplay]: n } });
       } : undefined,
     },
     {
@@ -101,6 +111,13 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
     },
   ];
 
+  if (game.pc) {
+    rows.splice(1, 4,
+      { id: 'smart', label: 'Smart Launch', value: (s.launcherMode === 'show' ? 'Show launcher' : game.launcherSkip ? 'Skip launcher' : 'Automatic') + '  ›',
+        hint: 'Startup windows, controller mouse and display', press: () => setSmart(true) },
+      { id: 'store', label: 'Launcher', value: sys?.name, hint: 'Quit inside the game to return. Quick Resume is for emulators.' });
+  }
+
   useLayer((a) => {
     if (a === 'back') { sound.back(); onClose(); return; }
     if (a === 'up' && focus > 0) { sound.move(); setFocus(focus - 1); }
@@ -108,12 +125,12 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
     else if ((a === 'left' || a === 'right') && rows[focus].cycle) { sound.move(); rows[focus].cycle!(a === 'right' ? 1 : -1); }
     else if (a === 'confirm') { const r = rows[focus]; if (r.press) { sound.confirm(); r.press(); } else if (r.cycle) { sound.move(); r.cycle(1); } }
     else if (a === 'menu') { /* swallow: power menu only from home */ }
-  });
+  }, !smart);
 
   const meta = game.meta;
   return (
     <div className="overlay detail">
-      <div className="detail-bg"><div className="hero-tint" style={{ background: `radial-gradient(ellipse 60% 60% at 15% 30%, ${tint} 0%, transparent 100%)` }} /></div>
+      <div className="detail-bg">{game.hero && <img className="scene" src={game.hero} alt="" />}<div className="hero-tint" style={{ background: `radial-gradient(ellipse 60% 60% at 15% 30%, ${tint} 0%, transparent 100%)` }} /></div>
       <div className="detail-body">
         <div className="detail-left">
           <Cover game={game} system={sys} size="lg" />
@@ -151,6 +168,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
         <Hint btn="a" label="Select" />
         <Hint btn="b" label="Back" />
       </footer>
+      {smart && <SmartLaunch state={state} game={game} save={save} onClose={() => setSmart(false)} />}
     </div>
   );
 }

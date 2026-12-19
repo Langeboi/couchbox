@@ -19,11 +19,12 @@ class Metadata {
   }
 
   async auth(igdb) {
-    if (this.token && Date.now() < this.tokenExpires) return this.token;
+    if (this.clientId === igdb.clientId && this.token && Date.now() < this.tokenExpires) return this.token;
     const url = `https://id.twitch.tv/oauth2/token?client_id=${encodeURIComponent(igdb.clientId)}&client_secret=${encodeURIComponent(igdb.clientSecret)}&grant_type=client_credentials`;
     const res = await fetch(url, { method: 'POST' });
     if (!res.ok) throw new Error(`Twitch auth failed (${res.status})`);
     const json = await res.json();
+    this.clientId = igdb.clientId;
     this.token = json.access_token;
     this.tokenExpires = Date.now() + (json.expires_in - 60) * 1000;
     return this.token;
@@ -31,6 +32,10 @@ class Metadata {
 
   async query(igdb, body) {
     const token = await this.auth(igdb);
+    // The fallback search also counts towards IGDB's four requests per second.
+    const wait = (this.nextQuery || 0) - Date.now();
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+    this.nextQuery = Date.now() + 300;
     const res = await fetch('https://api.igdb.com/v4/games', {
       method: 'POST',
       headers: { 'Client-ID': igdb.clientId, Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' },
@@ -59,7 +64,6 @@ class Metadata {
       const q = game.name.replace(/"/g, '');
       let results = await this.query(igdb, `search "${q}"; ${fields} where platforms = (${platformId}); limit 5;`);
       if (!results.length) results = await this.query(igdb, `search "${q}"; ${fields} limit 5;`);
-      await new Promise((r) => setTimeout(r, 300));
       const hit = results[0];
       if (!hit) {
         this.cache.data[game.id] = { found: false, fetchedAt: Date.now() };
@@ -86,7 +90,9 @@ class Metadata {
       }
       const heroId = hit.artworks?.[0]?.image_id || hit.screenshots?.[0]?.image_id;
       if (heroId) {
-        meta.hero = await this.download(`https://images.igdb.com/igdb/image/upload/t_1080p/${heroId}.jpg`, path.join(this.mediaDir, `${game.id}-hero.jpg`));
+        const file = path.join(this.mediaDir, `${game.id}-hero.jpg`);
+        const background = size => this.download(`https://images.igdb.com/igdb/image/upload/t_${size}/${heroId}.jpg`, file);
+        meta.hero = await background('1080p_2x') || await background('1080p');
       }
       this.cache.data[game.id] = meta;
       this.cache.save();

@@ -1,18 +1,108 @@
 # Couchbox
 
-A controller-first, full-screen frontend for a Windows PC under the TV. Turn the PC on and Couchbox is what you see: your games across every emulator in one dark grey, console-style interface.
+A controller-first, full-screen frontend for a Windows PC under the TV. Turn the PC on and Couchbox is what you see: your installed PC games and emulator library on one console-style Home screen.
 
 - **One library for all your emulators**: RetroArch, Dolphin, PCSX2, DuckStation, RPCS3, PPSSPP, Cemu, Ryujinx / Eden / Citron, Azahar, melonDS, xemu and Xenia Canary.
 - **Game info**: descriptions, ratings, genres, release year, developer, cover and background art from IGDB, cached locally.
-- **Per-game settings**: emulator choice, internal render resolution (Dolphin today), TV output mode (switches the TV resolution / refresh rate while the game runs and back afterwards), favorites.
+- **Per-game settings**: emulator choice, internal render resolution (Dolphin today), temporary output resolution and refresh rate per screen, favorites.
 - **Controllers**: connected pads with type (PlayStation / Xbox / Nintendo / generic), wired or wireless, battery level for XInput pads, and a live button tester.
 - **Time played**: tracked per game automatically, with last played and session count.
-- **Box art first**: a 3D box art carousel or a box art grid, on a dark grey backdrop with a faint tint from the selected cover.
+- **Cinematic Home** uses background art, a game logo or title, and a horizontal shelf. Press △ or Y to choose Cinematic, Carousel or Grid. Press Up to reach Platforms and filter by emulator system or store.
+- **Guide** lets you change system volume, mute, select a playback device, check controllers and return to a game.
+- **Downloads** tracks Steam progress and estimated throughput, manages the artwork queue and announces completion.
 - **Sort & search**: sort by name, recently played, most played, rating, year, recently added or system; search with an on-screen keyboard; A to Z jump with LT/RT.
-- **Quick Resume**: hold **Back + Start** (View + Menu, Create + Options) or press Guide to suspend the game in memory and go back to Couchbox. Up to 3 games stay suspended; pick one to continue instantly. RetroArch and DuckStation also save a resume state on close and continue from it next time, even after a reboot.
+- **Quick Resume**: hold **Back + Start** (View + Menu, Create + Options) to suspend an emulator in memory and go back to Couchbox. Up to 3 games stay suspended; pick one to continue instantly. RetroArch and DuckStation also save a resume state on close and continue from it next time, even after a reboot.
 - **Profiles**: "Who's playing?" at startup; each profile has its own playtime, favorites and saves.
 - **NAS sync**: saves and playtime for every profile are synced with a NAS folder, with old versions kept.
-- **Boots into Couchbox**: start on sign-in (default) or replace the Windows shell entirely.
+- **Boots into Couchbox**: fresh installer setups launch at Windows sign-in. Existing settings are preserved.
+
+## Install and start
+
+Run `Couchbox-Setup-0.6.0.exe` on Windows x64. This build is unsigned. Close older copies first. It shares configuration, profiles and caches in `%APPDATA%\Couchbox` with earlier builds. Back up that directory before testing.
+
+Couchbox runs fullscreen at sign-in by default on a fresh installer setup. Check **Settings > Start Couchbox when Windows starts** if you used an earlier build. This leaves your Windows account and desktop settings alone. Press any mapped button to skip the boot animation or disable it in Settings. The animation also respects reduced motion.
+
+## Using a 4K TV and a 1440p monitor
+
+1. In Windows Display settings choose **Extend these displays**. Set the TV to **3840 × 2160** and the monitor to **2560 × 1440**. Each screen can use its own Windows scale and refresh rate.
+2. Open **Settings > Couchbox display**. Press Left or Right to choose the TV, monitor or Windows primary display. Couchbox runs fullscreen at the selected desktop resolution. The interface scales with the viewport, including when you move between screens with different Windows scale settings.
+3. Couchbox remembers your choice at sign-in. While Home is visible, **Ctrl+Alt+D** cycles screens and saves the new selection. If Windows reports the chosen display disconnected, Couchbox temporarily uses the primary display and switches back on reconnection.
+
+The display picker moves Couchbox and leaves the Windows primary display unchanged. Some games and emulators choose their own output monitor. Select the same display in their video settings if needed. Mirrored displays share a desktop mode and can limit available resolutions.
+
+## Guide and artwork
+
+Press the XInput Guide button or Ctrl+Alt+G in a game. On Home you can also press Menu or M. Move left or right along the control center, then up or down to adjust volume or cycle outputs. Press ✕ or A on Volume to toggle mute. Output changes affect Windows console and multimedia playback. Voice communications keep their own routing. Some games require a restart to pick up a new device. Windows Game Bar or Steam Input may intercept the Guide button.
+
+Emulators suspend while the Guide is open. ○ or B returns to play, and Close game asks for confirmation. **Pause PC games first** because they keep running and may receive input. B hides Couchbox again. Stop tracking leaves the PC game open. Controller detection and battery availability depend on the driver.
+
+Cinematic Home reads IGDB artwork, cached Steam library backgrounds and logos. New IGDB lookups request high-resolution backgrounds first, then fall back to 1080p. Use Refresh game info for existing titles. Image detail depends on the source. For a ROM called `Orbit.iso`, place `Orbit.hero.jpg` and `Orbit.logo.png` next to it and rescan. PNG, JPG, JPEG and WebP work. Without a logo the title is rendered as text. Without a background Couchbox uses a blue wave drawn at the current resolution.
+
+## PC games and downloads
+
+Sign in to your game launchers and finish any first-run prompts. Couchbox refreshes installed PC games at startup. Use **Settings > Rescan games** after installing or removing games.
+
+| Source | How it works | Limits |
+| --- | --- | --- |
+| Steam | Reads the Steam registry location, libraryfolders.vdf and installed app manifests across libraries. Uses local portrait art when available. | Set the folder containing Steam.exe in Settings if detection fails. Some tools also have manifests. |
+| Epic Games | Reads completed installations from EpicGamesLauncher manifests in ProgramData. | Games without a launch executable in the manifest are skipped. |
+| EA app (experimental) | Looks for Origin Games registry entries with an install directory and uses the EA launch protocol. | Missing or obsolete offer IDs can prevent discovery or launch. For a known offer ID, add an entry like the one below to config.json. |
+
+With Couchbox closed, merge this property into `%APPDATA%\Couchbox\config.json`, substituting your actual title, folder and offer ID.
+
+```json
+{
+  "eaGames": [
+    { "name": "Example", "folder": "D:\\EA Games\\Example", "offerId": "Origin.OFR:12345" }
+  ]
+}
+```
+
+### Smart Launch for PC games
+
+Open a PC game's **Game info** with **□ / X** or **O**, then select **Smart Launch**. Changes are saved for that title on this PC. Select **Play** to use them on the next launch. Games keep their own saves and launcher accounts. Quick Resume, per-profile save redirection and temporary desktop mode changes apply to emulators.
+
+- **Startup** keeps the artwork visible while the game starts and reveals detected setup windows. For the Steam versions of Cyberpunk 2077 and The Witcher 3, Couchbox requests `--launcher-skip`. For Baldur's Gate 3 it requests `--skip-launcher`. Steam can ask for confirmation, and game updates can change which flags work. Choose **Show launcher** to omit the automatic flag and reveal the first windowed setup screen. This cannot force a game to provide a launcher it no longer has.
+- **Controller mouse** defaults to Automatic. Turn it off if Steam Input or another utility already maps your pad to a mouse.
+- **Preferred display** defaults to the game's choice. Choose **Follow Couchbox** or a specific monitor to request that location for the game's own setup and play windows. An unavailable display falls back to the primary display. Store clients retain their own placement.
+- **Borderless fullscreen** is optional. It requests a borderless window sized to the monitor after gameplay is detected. Some games override or remember window changes. Exclusive fullscreen, elevated games and protected windows can ignore these requests.
+- **Steam launch options** accepts up to 200 characters of simple game flags, for example `-windowed -width 2560`, when supported by the game. Clear and save to remove them. Custom flags are still passed in Show launcher mode. Keep conflicting options out of the game's Steam properties. Configure EA and Epic arguments in their clients. Couchbox always opens these games through the store and never accepts a custom command or executable here.
+
+#### Controller mouse
+
+The Windows helper looks for an XInput controller first, then a Sony controller exposed by the Windows joystick driver. The first compatible controller handles mouse mode. Support varies by driver and connection. The keyboard button opens the Windows on-screen keyboard. Move and click with the controller to type, then close that keyboard when finished.
+
+| In a recognized launcher | Action |
+| --- | --- |
+| Left stick / right stick | Move the pointer / scroll |
+| ✕ / A | Left click |
+| ○ / B | Right click |
+| △ / Y | Open the Windows keyboard |
+| □ / X | Mark this game window as playing and end mouse mode |
+| Options / Menu | Return Home and leave the launcher running |
+
+Mouse clicks are limited to the active launcher and Windows keyboard. You still handle sign-in, updates, consent and purchase prompts. Some dialogs, including Windows elevation prompts, may require a physical keyboard or mouse. Couchbox does not intercept game input, so a launcher with native pad support may also react to the same button.
+
+If Couchbox mistakes a setup window for the game, open **Guide** with the XInput Guide button or **Ctrl+Alt+G** and choose **Use controller mouse**. That corrects the current window and restarts the play timer when the game appears. If the opposite happens, use **Mark as playing** in the Guide or press **□ / X** in the launcher. Store windows cannot be marked as gameplay. Press **Ctrl+Alt+H** or hold **Back + Start** on XInput to stop tracking and return without closing the game.
+
+#### What the observer tracks
+
+Couchbox watches visible windows in the installation folder and recognizes common store prompts. It uses window size, class, title, process name and time on screen to distinguish a splash, setup window and game. If it cannot identify a prompt, the startup artwork steps aside after eight seconds. Show launcher shortens that fallback to 1.5 seconds. After a setup window disappears, the observer allows 45 seconds for the game to take over. If no window appears at all it stops waiting after 90 seconds. Foreground store prompts can extend that wait.
+
+Playtime starts when the game window is detected. A minimized game remains tracked. After the game window disappears, the observer waits six seconds for a replacement window, then returns to Couchbox even if the original launcher remains. A long loading gap, a different installation directory or a custom launcher can defeat detection. The observer never closes a PC game or store.
+
+For development, run `npm test`, `npm run build` and `pwsh -NoProfile -File test/smart-launch.ps1`. The latter runs simulated windows against the C# tracker. Use the [TV checklist](TV-TESTS.md) to verify native behavior.
+
+
+### Downloads
+
+Choose the **down arrow** in the top bar. Up/down moves through the queue and LT/RT jumps six places. B returns.
+
+- Select the active IGDB batch and press A to pause or resume, or X then A to cancel. Changes take effect after the current game. Select a waiting title and press A to download it next. Completed art stays cached. Future automatic scans can requeue missing titles.
+- Select a Steam transfer and press A to open Steam's Downloads page for controls. Couchbox reads local manifests every two seconds on this page and every 30 seconds in the background. The graph needs two different byte counts. Estimates can lag or jump. Completion requires an observed transfer followed by a fully installed state. Fast downloads between scans can be missed. Notifications wait until you return to Couchbox.
+- Epic and EA download progress is unavailable. The network indicator reports OS connectivity, which does not guarantee internet access.
+
+With Twitch credentials configured, missing titles are sent to IGDB automatically on startup and rescan. Turn off **Automatically fetch missing info and artwork** to use manual lookup. Cached results persist locally. For testing, run `npm test` and `npm run build`, then use [the TV checklist](TV-TESTS.md).
 
 ## Controls
 
@@ -26,19 +116,29 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
 | View / Create | / or just type | Search |
 | LB / RB | Q / E | Previous / next shelf |
 | LT / RT | Page Up / Down | A to Z jump (or page) |
-| Menu / Options | M | Power menu |
-| Hold Back + Start, or Guide | | Suspend the game and return to Couchbox |
+| Menu / Options on Home | M | Open Guide |
+| XInput Guide | Ctrl+Alt+G | Toggle Guide from a game |
+| Hold Back + Start | | Return Home from a game |
+| Power icon in the top bar | | Sleep, restart, shut down or exit |
 
-## Setup on the TV PC
+## Updates from GitHub Releases
 
-1. Install Node.js 22+ and Git, then:
+Windows installer builds check Langeboi/couchbox for stable updates shortly after startup and every six hours. **Settings > Automatically download Couchbox updates** disables background checks when switched off. To check manually use **Check for updates**. When ready choose **Restart and install update**. Close all games including suspended sessions, finish or cancel artwork downloads and let NAS sync finish first. Portable and development builds require manual updates.
+
+The updater needs a published GitHub release newer than the running app. Each release needs the installer, matching `.exe.blockmap` and `latest.yml` at the release root. Never mix files from different builds. The updater verifies SHA-512 from the release metadata. These unsigned builds rely on the security of the GitHub repository and release account.
+
+For maintainers, the Windows workflow prepares a draft release when a stable tag matching the package version is pushed, for example `v0.4.1` for `0.4.1`. Review the assets and test on Windows before publishing. Drafts are invisible to the updater. Every push to `main` and every pull request also runs the Node tests and production build on Linux, plus the Smart Launch tracker tests under Windows PowerShell 5.1 on a Windows runner.
+
+## Building from source and adding games
+
+1. Install Node.js 24 and Git, then:
    ```powershell
    git clone https://github.com/Langeboi/couchbox
    cd couchbox
-   npm install
+   npm ci
    npm run dist
    ```
-   The installer and a portable exe end up in `release\`. (For development, `npm run dev` runs it with hot reload.)
+   The installer and update assets end up in `release\`. Use `npm run dist:portable` for a standalone build. (For development, `npm run dev` runs it with hot reload.)
 2. **Games**: put them in `C:\ROMs\<system>`, one folder per system:
 
    `nes snes n64 gb gba nds 3ds gc wii wiiu switch genesis saturn dreamcast arcade ps1 ps2 ps3 psp xbox x360`
@@ -46,13 +146,12 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
    PS3 games go in `C:\ROMs\ps3` as extracted folders (`<Game>\PS3_GAME\USRDIR\EBOOT.BIN`). Multi-disc games with an `.m3u` show once. A `.png`/`.jpg` with the same name as the game file is used as its cover when there's no IGDB art.
 3. **Emulators**: install them under `C:\Emulators` (e.g. `C:\Emulators\Dolphin-x64\Dolphin.exe`, `C:\Emulators\PCSX2\pcsx2-qt.exe`) and they're found automatically. Anything elsewhere: set the path in **Settings > Emulators**. For RetroArch systems, install the cores from RetroArch's Online Updater (`mesen`, `snes9x`, `mupen64plus_next`, `gambatte`, `mgba`, `genesis_plus_gx`, `mednafen_saturn`, `flycast`, `fbneo`).
    Configure controllers and BIOS files once in each emulator; Couchbox launches them full screen.
-4. **Game info**: create a free app at [dev.twitch.tv/console](https://dev.twitch.tv/console) (category "Application Integration", OAuth redirect `http://localhost`), and paste the Client ID and a new Client Secret into **Settings > Game info**. Then pick **Download missing game info**.
+4. **Game info**: create a free app at [dev.twitch.tv/console](https://dev.twitch.tv/console) (category "Application Integration", OAuth redirect `http://localhost`), and paste the Client ID and a new Client Secret into **Settings > Game info**. Missing info downloads automatically by default. **Download missing game info** also starts it manually.
 5. **Folders**: change the games and emulators folders in Settings if you use different ones, then **Rescan games**.
 
 ## Booting straight into Couchbox
 
-**Recommended: start on sign-in.** Turn on **Settings > Start Couchbox when Windows starts** (off by default so trying it on another PC does not change anything). Pair it with automatic sign-in so the PC goes straight from power-on to Couchbox:
-run `netplwiz`, untick *Users must enter a user name and password*, or on Windows 11 first turn off *Settings > Accounts > Sign-in options > For improved security, only allow Windows Hello sign-in*.
+**Recommended** — keep the default Windows shell and turn on start at sign-in. Test sleep, wake, controller reconnect and the exit to desktop option on the actual TV before considering shell mode.
 
 **Advanced: replace the shell.** Couchbox becomes the shell for your user, with no desktop or taskbar behind it:
 ```powershell
@@ -101,7 +200,7 @@ A confirmation prompt would sit behind Couchbox's closing screen; after 12 secon
 | Switch | Ryujinx / Eden / Citron | full screen flag | In the emulator |
 | Retro systems | RetroArch | `-f -L core` | Core options |
 
-The "TV output mode" setting works for every emulator because it changes the Windows display mode, not the emulator.
+In Game info, **Emulator output > Desktop default** leaves the desktop resolution and refresh rate alone. An override applies temporarily to the chosen display while the emulator runs. Couchbox requests the saved Windows mode again on suspension or exit. Each game keeps separate overrides for the monitor and TV. Older single-screen overrides still apply to the primary display until you select a new value for that screen. Internal rendering resolution remains an emulator setting.
 
 Command lines can be changed in `%APPDATA%\Couchbox\config.json` under `emulators.<id>.args` (placeholders `{rom}`, `{core}`, `{scale}`, `{romdir}`).
 

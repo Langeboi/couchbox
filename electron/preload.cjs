@@ -8,6 +8,13 @@ const on = (channel) => (cb) => {
 
 contextBridge.exposeInMainWorld('couchbox', {
   state: () => ipcRenderer.invoke('state'),
+  audio: action => ipcRenderer.invoke('audio', action),
+  guide: action => ipcRenderer.invoke('guide:action', action),
+  queue: (action, id) => ipcRenderer.invoke('queue', action, id),
+  updates: action => ipcRenderer.invoke('updates', action),
+  onUpdate: on('update'),
+  onBatchEnded: on('batch-ended'),
+  downloads: () => ipcRenderer.invoke('downloads'),
   rescan: () => ipcRenderer.invoke('rescan'),
   fetchAllMetadata: (force) => ipcRenderer.invoke('meta:fetchAll', force),
   fetchMetadata: (id) => ipcRenderer.invoke('meta:fetch', id),
@@ -25,6 +32,7 @@ contextBridge.exposeInMainWorld('couchbox', {
   switchProfile: (id, closeGames) => ipcRenderer.invoke('profiles:switch', id, closeGames),
   syncNas: () => ipcRenderer.invoke('nas:sync'),
   onState: on('state'),
+  onDisplays: on('displays'),
   onCover: on('cover'),
   onNas: on('nas'),
   onPads: on('pads'),

@@ -31,9 +31,9 @@ function walk(dir, depth, out) {
   return out;
 }
 
-function findLocalArt(file) {
+function findLocalArt(file, suffix = '') {
   const stem = file.replace(/\.[^.\\/]+$/, '');
-  for (const ext of IMAGE_EXT) if (fs.existsSync(stem + ext)) return stem + ext;
+  for (const ext of IMAGE_EXT) if (fs.existsSync(stem + suffix + ext)) return stem + suffix + ext;
   return null;
 }
 
@@ -88,7 +88,9 @@ function scanLibrary(config) {
   for (const sys of SYSTEMS) {
     const folder = config.systems?.[sys.id]?.folder || path.join(config.romRoot, sys.id);
     for (const g of scanSystem(sys, folder)) {
-      all.push({ id: gameId(sys.id, g.file), system: sys.id, name: g.name, file: g.file, localArt: g.art || null });
+      all.push({ id: gameId(sys.id, g.file), system: sys.id, name: g.name, file: g.file, localArt: g.art || null,
+        localLogo: findLocalArt(g.file, '.logo'),
+        localHero: findLocalArt(g.file, '.hero') });
     }
   }
   all.sort((a, b) => a.name.localeCompare(b.name));
