@@ -12,7 +12,16 @@ export interface GameMeta {
 
 export interface DisplayMode { width: number; height: number; hz: number }
 
+export interface DisplayInfo extends DisplayMode { id: number; name: string; primary: boolean }
+export interface DisplayState { activeDisplay: number; displays: DisplayInfo[] }
+
 export interface GameSettings {
+  launcherMode?: 'auto' | 'show';
+  launcherMouse?: boolean;
+  steamArgs?: string;
+  pcDisplay?: 'couchbox' | number | null;
+  borderless?: boolean;
+  displayModes?: Record<number, DisplayMode | null>;
   scale?: number;
   displayMode?: DisplayMode | null;
   extraArgs?: string;
@@ -21,7 +30,12 @@ export interface GameSettings {
   resumeFromSave?: boolean;
 }
 
+export interface Transfer { id: string; name: string; phase: string; done: number | null; total: number | null }
+
 export interface Game {
+  logo?: string | null;
+  pc?: boolean;
+  launcherSkip?: string;
   id: string;
   system: string;
   name: string;
@@ -46,6 +60,11 @@ export interface NasStatus { state: 'off' | 'syncing' | 'ok' | 'offline'; lastSy
 export interface SaveStatus { id: string; name: string; supported: boolean; note?: string; dirs: { name: string; path: string; state: 'linked' | 'shared' | 'missing' | 'error' }[] }
 
 export interface Config {
+  displayId?: number | null;
+  autoUpdate?: boolean;
+  bootAnimation?: boolean;
+  steamRoot?: string;
+  autoMetadata?: boolean;
   emulatorRoot: string;
   romRoot: string;
   emulators: Record<string, { path?: string; args?: string[] }>;
@@ -62,7 +81,7 @@ export interface Config {
   gameSettings: Record<string, GameSettings>;
 }
 
-export interface AppState {
+export interface AppState extends DisplayState {
   config: Config;
   systems: SystemInfo[];
   emulators: EmulatorInfo[];
@@ -79,10 +98,24 @@ export interface AppState {
 
 type Off = () => void;
 
+export interface AudioState { index: number; names: string[]; volume: number; muted: boolean }
+export interface GuideState { gameId?: string; pc: boolean; stage?: 'starting' | 'loading' | 'launcher' | 'playing' }
+export interface UpdateState {
+  phase: 'idle' | 'unavailable' | 'checking' | 'downloading' | 'ready' | 'installing' | 'failed' | 'current';
+  version?: string; percent?: number; message?: string;
+}
+
 export interface CouchboxApi {
+  audio(action: 'get' | 'up' | 'down' | 'mute' | 'next' | 'prev'): Promise<AudioState | null>;
+  guide(action: 'toggle' | 'home' | 'close' | 'back' | 'assist' | 'play'): Promise<void>;
+  queue(action: 'toggle' | 'cancel' | 'next' | 'steam', id?: string): Promise<void>;
+  updates(action: 'status' | 'check' | 'install'): Promise<UpdateState>;
+  onUpdate(cb: (s: UpdateState) => void): Off;
+  onBatchEnded(cb: () => void): Off;
   state(): Promise<AppState>;
+  downloads(): Promise<Transfer[]>;
   rescan(): Promise<AppState>;
-  fetchAllMetadata(force?: boolean): Promise<{ ok: boolean; error?: string; count?: number }>;
+  fetchAllMetadata(force?: boolean): Promise<{ ok: boolean; error?: string; count?: number; cancelled?: boolean }>;
   fetchMetadata(id: string): Promise<Game | null>;
   saveConfig(patch: Partial<Config>): Promise<AppState>;
   saveGameSettings(id: string, s: Partial<GameSettings>): Promise<Game | null>;
@@ -97,13 +130,14 @@ export interface CouchboxApi {
   removeProfile(id: string): Promise<AppState>;
   switchProfile(id: string, closeGames?: boolean): Promise<{ ok: boolean; needsClose?: number; state?: AppState }>;
   syncNas(): Promise<NasStatus>;
+  onDisplays(cb: (s: DisplayState) => void): Off;
   onState(cb: (s: AppState) => void): Off;
   onCover(cb: (c: { phase: 'starting' | 'resuming' | 'closing' | 'ready' | 'done'; gameId: string }) => void): Off;
   onNas(cb: (s: NasStatus) => void): Off;
   onPads(cb: (p: XPad[]) => void): Off;
   onSessions(cb: (s: Session[]) => void): Off;
   onHome(cb: (p: unknown) => void): Off;
-  onGuide(cb: (p: unknown) => void): Off;
+  onGuide(cb: (p: GuideState | null) => void): Off;
   onGameStarted(cb: (p: { gameId: string; startedAt: number }) => void): Off;
   onGameEnded(cb: (p: { gameId: string; seconds: number; error: string | null; game: Game }) => void): Off;
   onMetaProgress(cb: (p: { done: number; total: number; game: Game }) => void): Off;

@@ -39,7 +39,13 @@ while ($true) {
     $s = New-Object CbXInput+STATE
     $ok = [CbXInput]::GetStateEx([uint32]$i, [ref]$s) -eq 0
     $pads[$i].connected = $ok
-    if (-not $ok) { $comboSince.Remove($i); continue }
+    if (-not $ok) {
+      $comboSince.Remove($i)
+      $guideDown.Remove($i)
+      $pads[$i].battery = 'unknown'
+      $pads[$i].level = 'unknown'
+      continue
+    }
     $b = $s.Gamepad.wButtons
     if ((($b -band $BACK) -ne 0) -and (($b -band $START) -ne 0)) {
       if (-not $comboSince.ContainsKey($i)) { $comboSince[$i] = $now; $comboFired[$i] = $false }
@@ -52,10 +58,12 @@ while ($true) {
     if ($g -and -not $guideDown[$i]) { [Console]::Out.WriteLine((@{ type = 'guide'; slot = $i } | ConvertTo-Json -Compress)) }
     $guideDown[$i] = $g
     if ($checkBattery) {
+      $pads[$i].battery = 'unknown'
+      $pads[$i].level = 'unknown'
       $bi = New-Object CbXInput+BATTERY
       if ([CbXInput]::GetBattery([uint32]$i, 0, [ref]$bi) -eq 0) {
         $pads[$i].battery = $typeNames[[int]$bi.BatteryType]
-        $pads[$i].level = $levelNames[[int]$bi.BatteryLevel]
+        if ($pads[$i].battery -in 'alkaline', 'nimh') { $pads[$i].level = $levelNames[[int]$bi.BatteryLevel] }
       }
     }
   }

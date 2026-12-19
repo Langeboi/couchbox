@@ -1,0 +1,34 @@
+name: Prepare Windows release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Require matching stable version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or "v$version" -ne $env:GITHUB_REF_NAME) { throw 'Check version and tag' }
+      - run: npm ci
+      - run: npm test
+      - name: Smart Launch tracker (Windows PowerShell)
+        shell: cmd
+        run: powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File test\smart-launch.ps1
+      - run: npm run dist
+      - name: Create draft with updater metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $files = (Get-ChildItem release/Couchbox-Setup-*.exe, release/*.blockmap, release/latest.yml).FullName
+          if ($files.Count -ne 3) { throw 'Missing update assets' }
+          gh release create $env:GITHUB_REF_NAME --verify-tag --draft --generate-notes @files

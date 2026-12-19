@@ -34,11 +34,11 @@ export function Controllers({ state, onClose }: { state: AppState; onClose(): vo
               </div>
               <div className="pad-row">
                 <span className="muted">Connection</span>
-                <span>{x ? (x.battery === 'wired' ? 'Wired (USB)' : 'Wireless') : 'Connected'}</span>
+                <span>{x && x.battery !== 'unknown' ? (x.battery === 'wired' ? 'Wired (USB)' : 'Wireless') : 'Connected'}</span>
               </div>
               <div className="pad-row">
                 <span className="muted">Battery</span>
-                <span>{x ? (x.battery === 'wired' ? 'Charging / wired' : <><Battery level={x.level} battery={x.battery} /> {x.level}</>) : 'Not reported by this controller'}</span>
+                <span>{x && x.battery !== 'unknown' ? (x.battery === 'wired' ? 'Charging / wired' : <><Battery level={x.level} battery={x.battery} /> {x.level}</>) : 'Not reported by this controller'}</span>
               </div>
               <div className="pad-buttons">
                 {p.buttons.slice(0, 18).map((b, i) => <span key={i} className={`pbtn ${b ? 'on' : ''}`}>{BUTTON_NAMES[i] || i}</span>)}

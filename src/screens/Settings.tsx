@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AppState, Config } from '../lib/types';
+import type { AppState, Config, UpdateState } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
 import { sound } from '../lib/sound';
 import { api, isPreview } from '../lib/api';
@@ -27,13 +27,37 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
   const inputs = useRef<Record<string, HTMLInputElement | null>>({});
   const listRef = useRef<HTMLDivElement>(null);
   const cfg = state.config;
+  const [update, setUpdate] = useState<UpdateState>({ phase: 'idle' });
+  useEffect(() => {
+    api.updates('status').then(setUpdate);
+    const off = api.onUpdate(setUpdate);
+    const end = api.onBatchEnded(() => setProgress(null));
+    return () => { off(); end(); };
+  }, []);
+  const updateHint = {
+    idle: 'GitHub Releases', unavailable: 'Requires the Windows installer', checking: 'Checking…',
+    downloading: 'Downloading ' + update.percent + '%', ready: 'Version ' + update.version,
+    installing: 'Restarting…', failed: update.message, current: 'Up to date',
+  }[update.phase];
 
   const saveCfg = async (patch: Partial<Config>) => onState(await api.saveConfig(patch));
 
-  useEffect(() => api.onMetaProgress((p) => setProgress(`Fetching game info ${p.done}/${p.total}: ${p.game.title}`)), []);
+  useEffect(() => api.onMetaProgress((p) => setProgress(p.done === p.total ? null : `Fetching game info ${p.done}/${p.total}: ${p.game.title}`)), []);
+
+  const targets = [null, ...state.displays.map(d => d.id)];
+  const selected = targets.indexOf(cfg.displayId ?? null);
+  const output = state.displays.find(d => d.id === state.activeDisplay);
+  const label = selected < 0 ? 'Preferred screen offline' : selected === 0 ? 'Windows primary' : output?.name;
+  const size = output ? output.width + ' × ' + output.height + (output.hz ? ' · ' + output.hz + ' Hz' : '') : '';
+  const choose = (step: number) => saveCfg({ displayId: targets[(selected + step + targets.length) % targets.length] })
+    .catch(() => toast('Could not switch displays. Check your connection.', 'error'));
 
   const rows: Row[] = [
+    { kind: 'header', label: 'Display' },
+    { kind: 'action', id: 'output', label: 'Couchbox display', hint: '‹ ' + label + '  ·  ' + size + ' ›', run: () => choose(1) },
+    { kind: 'info', id: 'screen', label: 'Current output', value: (output?.name || 'Desktop') + '  ·  Native desktop mode' },
     { kind: 'header', label: 'Library' },
+    { kind: 'text', id: 'steamRoot', label: 'Steam folder', value: cfg.steamRoot || '', placeholder: 'Automatic · folder containing Steam.exe', save: v => saveCfg({ steamRoot: v.trim() }) },
     { kind: 'text', id: 'romRoot', label: 'Games folder', value: cfg.romRoot, save: (v) => saveCfg({ romRoot: v }) },
     { kind: 'text', id: 'emulatorRoot', label: 'Emulators folder', value: cfg.emulatorRoot, save: (v) => saveCfg({ emulatorRoot: v }) },
     {
@@ -41,6 +65,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
       run: async () => { const s = await api.rescan(); onState(s); toast(`Found ${s.games.length} games`); },
     },
     { kind: 'header', label: 'Game info (IGDB)' },
+    { kind: 'toggle', id: 'autoMetadata', label: 'Automatically fetch missing info and artwork', value: cfg.autoMetadata !== false, hint: 'Search IGDB on startup and rescan', save: v => saveCfg({ autoMetadata: v }) },
     { kind: 'text', id: 'igdbId', label: 'Twitch client ID', value: cfg.igdb.clientId, placeholder: 'From dev.twitch.tv/console', save: (v) => saveCfg({ igdb: { ...cfg.igdb, clientId: v.trim() } }) },
     { kind: 'text', id: 'igdbSecret', label: 'Twitch client secret', value: cfg.igdb.clientSecret, secret: true, save: (v) => saveCfg({ igdb: { ...cfg.igdb, clientSecret: v.trim() } }) },
     {
@@ -49,7 +74,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
         setProgress('Starting…');
         const r = await api.fetchAllMetadata(false);
         setProgress(null);
-        if (r.ok) { onState(await api.state()); toast(`Updated ${r.count} games`); } else toast(r.error || 'Failed', 'error');
+        if (r.ok) { onState(await api.state()); if (!r.count && !r.cancelled) toast('Game info is up to date'); } else toast(r.error || 'Failed', 'error');
       },
     },
     { kind: 'header', label: 'Profiles & saves' },
@@ -72,6 +97,10 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
     { kind: 'toggle', id: 'qr', label: 'Quick Resume', value: cfg.quickResume !== false, hint: 'Keep suspended games in memory and continue saved games', save: (v) => saveCfg({ quickResume: v }) },
     { kind: 'action', id: 'qrslots', label: 'Games kept in Quick Resume', hint: `${cfg.quickResumeSlots || 3} (press to change)`, run: () => saveCfg({ quickResumeSlots: ((cfg.quickResumeSlots || 3) % 6) + 1 }) },
     { kind: 'toggle', id: 'login', label: 'Start Couchbox when Windows starts', value: cfg.startOnLogin, save: (v) => saveCfg({ startOnLogin: v }) },
+    { kind: 'toggle', id: 'boot', label: 'Boot animation', value: cfg.bootAnimation !== false, save: v => saveCfg({ bootAnimation: v }) },
+    { kind: 'toggle', id: 'update', label: 'Automatically download Couchbox updates', value: cfg.autoUpdate !== false, hint: 'Restart when you choose', save: v => saveCfg({ autoUpdate: v }) },
+    { kind: 'action', id: 'check', label: update.phase === 'ready' ? 'Restart and install update' : 'Check for updates', hint: updateHint,
+      run: async () => setUpdate(await api.updates(update.phase === 'ready' ? 'install' : 'check')) },
     { kind: 'header', label: 'Emulators' },
     ...state.emulators.map((e): Row => ({
       kind: 'text', id: 'emu-' + e.id, label: e.name, value: cfg.emulators[e.id]?.path || '',
@@ -102,6 +131,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
       return;
     }
     if (a === 'back') { sound.back(); onClose(); return; }
+    if (r?.kind === 'action' && r.id === 'output' && (a === 'left' || a === 'right')) { choose(a === 'left' ? -1 : 1); return; }
     if (a === 'up') move(-1);
     else if (a === 'down') move(1);
     else if (a === 'confirm' || ((a === 'left' || a === 'right') && r.kind === 'toggle')) {
