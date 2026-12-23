@@ -27,7 +27,7 @@ body {
   cursor: none;
   user-select: none;
 }
-body:hover { cursor: default; }
+html[data-input=keyboard] body:hover { cursor: default; }
 code { background: var(--surface); padding: 0.1rem 0.4rem; border-radius: 0.3rem; font-size: 0.9em; }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
@@ -365,6 +365,7 @@ body { font-family: 'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif;
 .home > .hints { left: 7rem; right: 6.7rem; bottom: 3.2rem; align-items: center; gap: 1.55rem; font-size: 1.05rem; }
 .hints { color: #edf2fb; }
 .btn-glyph { font-size: .88em; background: #e3eaf6; color: #0a101e; padding: .15rem .46rem; min-width: 1.55rem; height: 1.55rem; }
+.btn-glyph.keycap { border-radius: .32rem; box-shadow: 0 .14rem 0 #8d99ae; }
 .connection, .net-online, .net-offline { display: flex; align-items: center; gap: 1.3rem; }
 .connection { margin-right: auto; }
 .connection svg { width: 1.55rem; height: 1.55rem; }
