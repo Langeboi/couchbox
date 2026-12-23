@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { clickable } from '../lib/mouse';
 import type { Game, Transfer } from '../lib/types';
 import { type Downloads, formatBytes, formatLeft, mainDownload, percent, progress, speed } from '../lib/downloads';
 
@@ -25,7 +26,7 @@ export function FillCover({ src, name, fill, moving }: { src: string | null; nam
 export const fillOf = (t: Transfer) => isArtwork(t) ? null : progress(t);
 
 /** The current download on Home. Opens the Downloads screen. */
-export function DownloadWidget({ downloads, games, focused }: { downloads: Downloads; games: Game[]; focused: boolean }) {
+export function DownloadWidget({ downloads, games, focused, mouse }: { downloads: Downloads; games: Game[]; focused: boolean; mouse: ReturnType<typeof clickable> }) {
   const t = mainDownload(downloads.items);
   if (!t) return null;
   const pct = percent(t);
@@ -34,7 +35,7 @@ export function DownloadWidget({ downloads, games, focused }: { downloads: Downl
   const status = isArtwork(t)
     ? (t.phase === 'Paused' ? 'Artwork paused' : 'Getting artwork') + (t.total ? ` · ${t.done} of ${t.total}` : '')
     : rate ? `${formatBytes(rate.average)}/s · ${formatLeft(rate.seconds)} left` : t.phase;
-  return <aside className={'dl-widget' + (focused ? ' focused' : '')} aria-label={`Downloads: ${t.name}, ${status}`}>
+  return <aside {...mouse} className={'dl-widget' + (focused ? ' focused' : '')} aria-label={`Downloads: ${t.name}, ${status}`}>
     <FillCover src={artOf(t, games.find(g => g.id === t.game)).cover} name={t.name} fill={fillOf(t)} moving={t.phase === 'Downloading'} />
     <div>
       <div className="dl-line"><strong>{t.name}</strong>{pct !== null && <b>{pct}%</b>}</div>

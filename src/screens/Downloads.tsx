@@ -6,6 +6,7 @@ import { useCoverColor } from '../lib/color';
 import { type Downloads as Feed, formatBytes, formatLeft, percent, progress, refreshDownloads, speed, type Speed, useDownloads } from '../lib/downloads';
 import type { Game, Transfer } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
+import { closeOutside, wheel } from '../lib/mouse';
 import { sound } from '../lib/sound';
 
 /** Speed over the time observed. Flat at each sample, so the curve never shows a speed that wasn't seen. */
@@ -125,12 +126,12 @@ export function Downloads({ games, onClose }: { games: Game[]; onClose(): void }
       !current ? <div className="dl-empty"><NavIcon id="downloads" /><h2>Nothing is downloading</h2><p>Steam downloads and the artwork Couchbox gets for your games show up here.</p></div> :
       <div className="dl-body">
         <Details key={current.id} item={current} feed={feed} game={gameOf(current)} />
-        <aside>
+        <aside onWheel={wheel('up', 'down')}>
           <div className="dl-line dl-queue-head"><span>Queue</span><span>{index + 1} / {count}</span></div>
           <div className="dl-list" ref={list}>
             {items.slice(start, start + 14).map((t, i) => {
               const pct = percent(t);
-              return <div className={'dl-row' + (i + start === index ? ' selected' : '')} key={t.id}>
+              return <div className={'dl-row' + (i + start === index ? ' selected' : '')} key={t.id} data-click="" onClick={() => { sound.move(); select(t.id); }}>
                 <FillCover src={artOf(t, gameOf(t)).cover} name={t.name} fill={fillOf(t)} moving={t.phase === 'Downloading'} />
                 <div>
                   <span>{t.name}</span>
@@ -142,7 +143,7 @@ export function Downloads({ games, onClose }: { games: Game[]; onClose(): void }
           </div>
         </aside>
       </div>}
-    {confirm && <div className="overlay modal-wrap"><div className="modal"><h2>Cancel artwork queue?</h2>
+    {confirm && <div className="overlay modal-wrap" {...closeOutside}><div className="modal"><h2>Cancel artwork queue?</h2>
       <div className="hints inline"><Hint btn="a" label="Cancel queue" /><Hint btn="b" label="Keep downloading" /></div></div></div>}
     <footer className="hints">
       {current?.phase === 'Downloading' && <span className="dl-estimate">Speeds and time left are estimates</span>}

@@ -137,6 +137,14 @@ With Twitch credentials configured, missing titles are sent to IGDB automaticall
 
 Button prompts follow whatever you used last. Press a controller button and they show that controller's buttons. Press a key or move the mouse and they show keys, and the pointer appears.
 
+Everything also works with a mouse:
+
+- Point at a menu item or button to highlight it, and click to press it.
+- Click a game to select it, then click it again to play. Double-clicking plays it right away.
+- Turn the wheel over the games to move through them, and over the volume in the Guide to change it.
+- Click ‹ or › to step through a setting, and click the button prompts to use them.
+- Right-click to go back, or click next to a panel to close it.
+
 ## Updates from GitHub Releases
 
 Windows installer builds check Langeboi/couchbox for stable updates shortly after startup and every six hours. **Settings > Automatically download Couchbox updates** disables background checks when switched off. To check manually use **Check for updates**. When ready choose **Restart and install update**. Close all games including suspended sessions, finish or cancel artwork downloads and let NAS sync finish first. Development builds require manual updates.

@@ -2,6 +2,7 @@ import { Wave } from '../components/Wave';
 import { useState } from 'react';
 import type { AppState } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
+import { clickable, closeOutside } from '../lib/mouse';
 import { sound } from '../lib/sound';
 import { api } from '../lib/api';
 import { Hint } from '../components/common';
@@ -85,14 +86,14 @@ export function Profiles({ state, onState, onClose, toast, startup }: Props) {
         {list.map((p, n) => {
           const pt = playtimeOf(p.id);
           return (
-            <div key={p.id} className={`profile-card ${n === i ? 'focused' : ''} ${p.id === state.activeProfile ? 'active' : ''}`}>
+            <div key={p.id} {...clickable(() => setI(n))} className={`profile-card ${n === i ? 'focused' : ''} ${p.id === state.activeProfile ? 'active' : ''}`}>
               <Avatar profile={p} size={8} />
               <div className="profile-name">{p.name}</div>
               <div className="muted small">{p.id === state.activeProfile ? (pt ? `Playing now · ${formatPlaytime(pt)} total` : 'Playing now') : ' '}</div>
             </div>
           );
         })}
-        <div className={`profile-card add ${i === list.length ? 'focused' : ''}`}>
+        <div {...clickable(() => setI(list.length))} className={`profile-card add ${i === list.length ? 'focused' : ''}`}>
           <span className="avatar add-avatar">+</span>
           <div className="profile-name">Add profile</div>
           <div className="muted small">Own saves and playtime</div>
@@ -112,7 +113,7 @@ export function Profiles({ state, onState, onClose, toast, startup }: Props) {
         <Keyboard value={mode.value} placeholder="Profile name" doneLabel="Save" onChange={(v) => setMode({ ...mode, value: v.slice(0, 24) })} onClose={saveName} />
       )}
       {target && (
-        <div className="overlay modal-wrap">
+        <div className="overlay modal-wrap" {...closeOutside}>
           <div className="modal">
             <h2>{mode.kind === 'confirm-remove' ? `Remove ${target.name}?` : `Switch to ${target.name}?`}</h2>
             <p className="muted">

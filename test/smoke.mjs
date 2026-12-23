@@ -100,7 +100,17 @@ try {
   await page.evaluate(() => { delete navigator.getGamepads; });
   step('button prompts follow the device');
 
-  await page.keyboard.press('Enter');
+  await page.click('.icon-btn[title="Settings"]');
+  await page.locator('.setting', { hasText: 'Boot animation' }).click();
+  await until('a click to change the setting', async () => (await call('state')).config.bootAnimation === true);
+  await page.click('.page-title', { button: 'right' });
+  await page.waitForSelector('.settings-page', { state: 'detached' });
+  await page.click('.hints .btn-y');
+  await page.click('.side-panel .btn-b');
+  await page.waitForSelector('.side-panel', { state: 'detached' });
+  step('the mouse works the menus');
+
+  await page.click('.poster.current');
   await until('game start', async () => (await session())?.state === 'running');
   await until('loading screen to step aside', async () => !await page.$('.launch-splash'));
   step('the game is on screen');
