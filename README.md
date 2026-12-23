@@ -1,6 +1,6 @@
 # Couchbox
 
-[Four-emulator Windows test installer and first-run guide](FOUR-EMULATORS.md)
+[Five-emulator Windows installer, Console center and phone setup](CONSOLE.md)
 
 [Switch and Switch 2 setup, bundled installer and validation](SWITCH.md)
 [PlayStation 2 setup and Quick Resume](PCSX2.md)
