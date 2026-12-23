@@ -1,0 +1,24 @@
+diff --git a/rpcs3/rpcs3qt/gui_application.cpp b/rpcs3/rpcs3qt/gui_application.cpp
+index 154c526..8047d78 100644
+--- a/rpcs3/rpcs3qt/gui_application.cpp
++++ b/rpcs3/rpcs3qt/gui_application.cpp
+@@ -1379,7 +1379,8 @@ void gui_application::OnAppStateChanged(Qt::ApplicationState state)
+ 	// Invalidate previous delayed pause call (even when the setting is off because it is dynamic)
+ 	m_pause_delayed_tag++;
+ 
+-	if (!g_cfg.misc.autopause)
++	const bool couchbox = !m_show_gui && qEnvironmentVariable("COUCHBOX_RPCS3_SESSION") == QStringLiteral("1");
++	if (!couchbox && !g_cfg.misc.autopause)
+ 	{
+ 		return;
+ 	}
+@@ -1436,7 +1437,8 @@ void gui_application::OnAppStateChanged(Qt::ApplicationState state)
+ 		}
+ 	};
+ 
+-	if (state == Qt::ApplicationSuspended)
++	// Couchbox minimizes the window shortly before suspending the process.
++	if (couchbox || state == Qt::ApplicationSuspended)
+ 	{
+ 		// Must be invoked now (otherwise it may not happen later)
+ 		pause_callback();
