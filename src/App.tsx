@@ -1,6 +1,6 @@
 import {ConsoleCenter} from './screens/ConsoleCenter';
-import {monitor} from './lib/console';
-import {dispatch,navigation,type Action} from './lib/input';
+import {monitor, interrupted} from './lib/console';
+import {dispatch,navigation,setSwap,type Action} from './lib/input';
 import { Wave } from './components/Wave';
 import { useCallback, useEffect, useState } from 'react';
 import type { AppState, Game, GuideState } from './lib/types';
@@ -38,6 +38,23 @@ export function App() {
 
   useEffect(monitor,[]);
   useEffect(()=>{
+    if(!state)return;
+    const profile=state.activeProfile;
+    return api.onSessions(sessions=>{
+      const key='sessions:'+profile;
+      const ids=new Set(interrupted(profile));
+      for(const s of sessions)ids.add(s.gameId);
+      localStorage.setItem(key,JSON.stringify([...ids]));
+    });
+  },[state?.activeProfile]);
+  useEffect(()=>{
+    if(!state)return;
+    const profile=state.activeProfile;
+    return api.onGameEnded(({gameId})=>{
+      localStorage.setItem('sessions:'+profile,JSON.stringify(interrupted(profile).filter(x=>x!==gameId)));
+    });
+  },[state?.activeProfile]);
+  useEffect(()=>{
     const show=(e:Event)=>setPanel((e as CustomEvent<string>).detail);
     window.addEventListener('console-panel',show);
     return ()=>window.removeEventListener('console-panel',show);
@@ -45,11 +62,13 @@ export function App() {
   useEffect(()=>{
     navigation.threshold=state?.config.deadZone??.55;
     navigation.leader=state?.config.leader??-1;
-    navigation.swap=(guide?.gameId?state?.config.gameSettings[guide.gameId]?.swapButtons:undefined)??state?.config.swapButtons??false;
-  },[state?.config,guide]);
+    setSwap((guide?.gameId?state?.games.find(g=>g.id===guide.gameId)?.settings.swapButtons:undefined)??state?.config.swapButtons??false);
+  },[state?.config,state?.games,guide]);
   useEffect(()=>api.onRemote(({key,text})=>{
     if(key==='text'){
       try{window.dispatchEvent(new CustomEvent('remote-search',{detail:decodeURIComponent(text)}));}catch{/* incomplete encoding */}
+    }else if(key==='details'){
+      if(!guide&&!overlay&&panel===null&&!cover)setOverlay({kind:'detail',id:text});
     }else if(key==='power'){
       if(!guide&&!overlay&&panel===null&&!cover)setOverlay({kind:'power'});
     }else if(!(key==='confirm' && overlay?.kind==='power'))dispatch(key as Action);
@@ -144,7 +163,7 @@ export function App() {
       {overlay?.kind === 'profiles' && <Profiles state={state} startup={overlay.startup} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
       {overlay?.kind === 'power' && <PowerMenu suspended={state.sessions.length} onClose={() => setOverlay(null)} />}
       {guide && <Guide onState={setState} state={state} guide={guide} />}
-      {panel!==null&&<ConsoleCenter state={state} game={state.games.find(g=>g.id===panel)} guide={!!guide} close={()=>setPanel(null)} update={setState} play={g=>{setOverlay(null);launch(g);}}/>}
+      {panel!==null&&<ConsoleCenter state={state} game={state.games.find(g=>g.id===panel)} guide={!!guide?.gameId} close={()=>setPanel(null)} update={setState} play={async g=>{if(guide)await api.guide('back');setOverlay(null);launch(g);}}/>}
       {coverGame && cover && (
         <div className="launch-splash">
           {coverGame.pc && coverGame.hero && <img className="launch-art" src={coverGame.hero} alt="" />}

@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react
 import type { Game, SystemInfo, XPad } from '../lib/types';
 import { formatClock } from '../lib/format';
 import { send } from '../lib/mouse';
-import { type Action, getDevice, getPads, onDeviceChanged, onPadsChanged, padBrand, type InputDevice, type PadSnapshot } from '../lib/input';
+import { type Action, navigation, getDevice, getPads, onDeviceChanged, onPadsChanged, padBrand, type InputDevice, type PadSnapshot } from '../lib/input';
 
 export function Clock() {
   const [now, setNow] = useState(new Date());
@@ -124,7 +124,9 @@ onDeviceChanged(() => { if (getDevice() !== 'keyboard') lastPad = getDevice(); }
 export function Hint({ btn, label, keycap, padOnly, press = () => send(ACTIONS[btn]) }: { btn: Btn; label: string; keycap?: string; padOnly?: boolean; press?(): void }) {
   const current = useInputDevice();
   const device = padOnly && current === 'keyboard' ? lastPad : current;
-  const g = device === 'keyboard' && keycap || (GLYPHS[device] || GLYPHS.xbox)[btn];
+  const swap = useSyncExternalStore(onDeviceChanged,()=>navigation.swap);
+  const glyph = swap && device!=='keyboard' ? (btn==='a'?'b':btn==='b'?'a':btn) : btn;
+  const g = device === 'keyboard' && keycap || (GLYPHS[device] || GLYPHS.xbox)[glyph];
   return (
     <span className="hint" {...(!padOnly && { 'data-click': '', onClick: press })}>
       <span className={`btn-glyph btn-${btn} ${device === 'keyboard' ? 'keycap' : ''}`}>{g}</span>

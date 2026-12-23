@@ -11,14 +11,14 @@ const BUTTON_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu'
 export function Controllers({ state, onClose }: { state: AppState; onClose(): void }) {
   const pads = usePads();
   const [result,setResult]=useState('');
-  async function vibrate(){
+  async function vibrate(trigger=false){
     const pads=Array.from(navigator.getGamepads()).filter(p=>p?.vibrationActuator);
     try{
-      const status=await Promise.all(pads.map(p=>p!.vibrationActuator.playEffect('dual-rumble',{duration:350,strongMagnitude:.7,weakMagnitude:.4})));
+      const status=await Promise.all(pads.map(p=>p!.vibrationActuator.playEffect(trigger?'trigger-rumble':'dual-rumble',{duration:350,strongMagnitude:.7,weakMagnitude:.4,leftTrigger:.65,rightTrigger:.65})));
       setResult(status.includes('complete')?'Rumble test finished':'Rumble unavailable');
     }catch{setResult('Rumble unavailable');}
   }
-  useLayer((a) => { if(a==='options')void vibrate(); if(a==='menu')openConsole(); if (a === 'back') { sound.back(); onClose(); } });
+  useLayer((a) => { if(a==='library')void vibrate(true); if(a==='options')void vibrate(); if(a==='menu')openConsole(); if (a === 'back') { sound.back(); onClose(); } });
 
   const xpads = state.pads.filter((p) => p.connected);
   let xi = 0;
@@ -65,7 +65,7 @@ export function Controllers({ state, onClose }: { state: AppState; onClose(): vo
           );
         })}
       </div>
-      <footer className="hints"><Hint btn="x" label="Test vibration" press={vibrate} /><Hint btn="menu" label="Configure" press={()=>openConsole()} /><Hint btn="b" label="Back" /> {result}</footer>
+      <footer className="hints"><Hint btn="x" label="Test vibration" press={()=>vibrate()} /><Hint btn="y" label="Test triggers" press={()=>vibrate(true)} /><Hint btn="menu" label="Configure" press={()=>openConsole()} /><Hint btn="b" label="Back" /> {result}</footer>
     </div>
   );
 }

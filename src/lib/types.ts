@@ -143,6 +143,7 @@ export interface UpdateState {
 }
 
 export interface CouchboxApi {
+  onPreview(cb:(data:{id:string;pixels:number[]})=>void):Off;
   onRemote(cb:(data:{key:string;text:string})=>void):Off;
   pair(start:boolean):Promise<string|null>;
   bluetooth():Promise<void>;

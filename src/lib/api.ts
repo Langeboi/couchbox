@@ -152,7 +152,7 @@ function mockApi(): CouchboxApi {
     syncNas: async () => state.nas,
     overlayView: async () => overlayView(), overlaySize: async () => {}, allowFrameTiming: async () => true,
     onOverlay: cb => { const t = setInterval(() => { if (state.config.overlay.style !== 'off') cb(overlayView()); }, 500); return () => clearInterval(t); },
-    onRemote:noop, pair:async()=>null, bluetooth:async()=>{}, mods:async()=>'Requires the Windows app',
+    onPreview:noop, onRemote:noop, pair:async()=>null, bluetooth:async()=>{}, mods:async()=>'Requires the Windows app',
     pressure:async()=>({available:null,sessions:state.sessions}),
     onDisplays: noop, onPads: noop, onState: noop, onCover: noop, onNas: noop, onSessions: noop, onHome: noop, onGameStarted: noop, onGameEnded: noop, onMetaProgress: noop, onToast: noop,
   };

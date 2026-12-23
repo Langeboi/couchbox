@@ -647,6 +647,15 @@ impl App {
     }
 
     /// Back + Start or Guide: suspend whatever is playing and show Couchbox.
+    fn preview(&self) {
+        #[cfg(windows)]
+        if let (Some(id),Some(pid))=(self.launcher().active(), self.launcher().active_pid()){
+            if let Some(pixels)=crate::win::preview::capture(pid){
+                self.send("session-preview",json!({"id":id,"pixels":pixels}));
+            }
+        }
+    }
+
     fn go_home(self: &Arc<Self>) {
         if self.guide.lock().is_some() {
             return self.guide_action("home");
@@ -656,6 +665,7 @@ impl App {
             self.send("home", json!({}));
             return;
         }
+        self.preview();
         // Show Couchbox first so the game window shrinking away is never seen.
         self.bring_to_front();
         if let Some(game) = self.launcher().active() {
@@ -690,6 +700,7 @@ impl App {
                 stage: pc.map(|p| stage_name(p.1)),
             };
             *self.guide.lock() = Some(guide.clone());
+            self.preview();
             self.pc().command(Command::Pause);
             self.bring_to_front();
             if let Some(game) = active {
@@ -1177,6 +1188,9 @@ impl App {
             (data.game(id).ok_or("Unknown game")?,data.config.data.clone())
         };
         let emulator=emulators::system(&game.system).ok_or("Unknown system")?.emulator;
+        if action=="detect" {
+            return crate::mods::detect(Path::new(&game.file),emulator).map(Value::String).ok_or("ID unavailable. Enter it from your emulator.".into());
+        }
         if self.launcher().list().iter().any(|s| s.emulator==emulator) {
             return Err("Close this emulator before changing mods".into())
         }
@@ -1184,6 +1198,15 @@ impl App {
         #[cfg(windows)]
         if crate::win::process::is_running(Path::new(&exe).file_name().and_then(|s|s.to_str()).unwrap_or("")) {
             return Err("Exit the emulator before changing mods".into())
+        }
+        if action=="configure" && matches!(emulator,"eden"|"lichiibox"|"pcsx2"|"rpcs3"|"cemu") {
+            if !Path::new(&exe).is_absolute() { return Err("Configure an absolute emulator path first".into()) }
+            let mut child=std::process::Command::new(&exe)
+                .current_dir(Path::new(&exe).parent().ok_or("Missing emulator folder")?)
+                .spawn().map_err(crate::util::err)?;
+            std::thread::spawn(move||{let _=child.wait();});
+            self.minimize();
+            return Ok(json!("Close the emulator before starting a game"));
         }
         let settings=config.game(id);
         crate::mods::manage(emulator,Path::new(&exe),id,settings["titleId"].as_str().unwrap_or(""),action)

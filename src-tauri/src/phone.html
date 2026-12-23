@@ -1,36 +1,104 @@
-<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Couchbox Remote</title>
+<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Couchbox Remote</title>
 <style>
-body{color:#f5f8ff;background:#101420;font:17px system-ui;max-width:28rem;margin:auto;padding:1rem}
-nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}button,input{font:inherit;background:#262e41;color:inherit;padding:1rem .35rem;border:0;border-radius:14px;touch-action:manipulation}
-button:active,#ok{background:#3562ce}input{width:65%}p{color:#a7c7ff}li{margin:.65rem}
+  body {
+    color: #f5f8ff;
+    background: #101420;
+    font: 17px system-ui;
+    max-width: 28rem;
+    margin: auto;
+    padding: 1rem;
+  }
+  nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  button,
+  input {
+    font: inherit;
+    background: #262e41;
+    color: inherit;
+    padding: 1rem 0.35rem;
+    border: 0;
+    border-radius: 14px;
+    touch-action: manipulation;
+  }
+  button:active,
+  #ok {
+    background: #3562ce;
+  }
+  input {
+    width: 65%;
+  }
+  p {
+    color: #a7c7ff;
+  }
+  li {
+    margin: 0.65rem;
+  }
 </style>
-<h2>Couchbox</h2><p id="statusLine">Connecting…</p>
-<nav><button data-key="back">Back</button><button data-key="up">▲</button><button data-key="guide">Guide</button>
-<button data-key="left">◀</button><button id="ok" data-key="confirm">OK</button><button data-key="right">▶</button>
-<button data-key="menu">Menu</button><button data-key="down">▼</button><button data-key="options">Options</button>
-<button data-key="search">Search</button><button data-key="power">Power…</button><button data-key="status">Refresh</button></nav>
-<p>Open search on the TV to send text.</p><input id="query" placeholder="Find a game" maxlength="40"> <button data-key="text">Send</button>
-<h3>Downloads</h3><div id="queue"></div><h3>Library</h3><ul id="titles"></ul>
+<h2>Couchbox</h2>
+<p id="statusLine">Connecting…</p>
+<nav>
+  <button data-key="back">Back</button><button data-key="up">▲</button><button data-key="guide">Guide</button>
+  <button data-key="left">◀</button><button id="ok" data-key="confirm">OK</button><button data-key="right">▶</button>
+  <button data-key="menu">Menu</button><button data-key="down">▼</button><button data-key="options">Options</button>
+  <button data-key="search">Search</button><button data-key="power">Power…</button
+  ><button data-key="status">Refresh</button>
+</nav>
+<p>Open search on the TV to send text.</p>
+<input id="query" placeholder="Find a game" maxlength="40" /> <button data-key="text">Send</button>
+<h3>Downloads</h3>
+<div id="queue"></div>
+<h3>Library</h3><p>From Home, tap a game for settings and mods on TV.</p>
+<ul id="titles"></ul>
 <script>
-const token=location.hash.slice(1)||sessionStorage.token
-history.replaceState(null,'','/')
-sessionStorage.token=token
-let library=[]
-function render(){titles.replaceChildren(...library.filter(t=>t.toLowerCase().includes(query.value.toLowerCase())).map(t=>{const el=document.createElement('li');el.textContent=t;return el}))}
-async function send(key){
-try{
- const r=await fetch('/remote',{method:'POST',headers:{Authorization:'Bearer '+token,'X-Button':key,'X-Search':key==='text'?encodeURIComponent(query.value):''}})
- if(!r.ok)throw Error()
- const d=await r.json()
- if(!d)return
- const p=d.reading
- statusLine.textContent=p?'FPS '+(p.frames?.fps?.toFixed(0)??'–')+' · GPU '+(p.gpu??'–')+'% · CPU '+(p.cpu??'–')+'%':'Connected'
- queue.textContent=d.downloads.map(row=>row.join(' · ')).join(' / ')||'No transfers'
- library=d.titles;render()
-}catch{statusLine.textContent='Disconnected · scan again on TV'}
-}
-query.oninput=render
-document.querySelectorAll('button').forEach(b=>b.onclick=()=>send(b.dataset.key))
-send('status')
-setInterval(()=>{if(!document.hidden)send('status')},10000)
+  const token = location.hash.slice(1) || sessionStorage.token;
+  history.replaceState(null, '', '/');
+  sessionStorage.token = token;
+  let library = [];
+  function render() {
+    titles.replaceChildren(
+      ...library
+        .filter((t) => t.title.toLowerCase().includes(query.value.toLowerCase()))
+        .map((t) => {
+          const el = document.createElement('li');
+          const button=document.createElement('button');
+          button.textContent=t.title+' · '+t.system;
+          button.onclick=()=>send('details', t.id);
+          el.append(button);
+          return el;
+        }),
+    );
+  }
+  async function send(key,game='') {
+    try {
+      const r = await fetch('/remote', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + token,
+          'X-Button': key, 'X-Game':game,
+          'X-Search': key === 'text' ? encodeURIComponent(query.value) : '',
+        },
+      });
+      if (!r.ok) throw Error();
+      const d = await r.json();
+      if (!d) return;
+      const p = d.reading;
+      statusLine.textContent = p
+        ? 'FPS ' + (p.frames?.fps?.toFixed(0) ?? '–') + ' · GPU ' + (p.gpu ?? '–') + '% · CPU ' + (p.cpu ?? '–') + '%'
+        : 'Connected';
+      queue.textContent = d.downloads.map((row) => row.join(' · ')).join(' / ') || 'No transfers';
+      library = d.titles;
+      render();
+    } catch {
+      statusLine.textContent = 'Disconnected · scan again on TV';
+    }
+  }
+  query.oninput = render;
+  document.querySelectorAll('button').forEach((b) => (b.onclick = () => send(b.dataset.key)));
+  send('status');
+  setInterval(() => {
+    if (!document.hidden) send('status');
+  }, 10000);
 </script>

@@ -411,6 +411,14 @@ impl Launcher {
                 return Err("Close the current game for this system before starting another.".into());
             }
         }
+        #[cfg(windows)]
+        if protected(chosen) {
+            if let Some(exe) = emulators::emulator(chosen).and_then(|e| resolve_emulator(config, e)) {
+                if Path::new(&exe).file_name().and_then(|n| n.to_str()).is_some_and(process::is_running) {
+                    return Err("Exit the open emulator before launching a game.".into());
+                }
+            }
+        }
         let slots = config.number("quickResumeSlots", 3).max(1) as usize;
         let keep = |id: &str, emu: &str| protected(emu) || config.game(id)["pinned"] == true;
         if config.enabled("quickResume") {

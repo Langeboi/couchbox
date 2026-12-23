@@ -110,7 +110,7 @@ fn respond(app: &Arc<App>, stream: &mut TcpStream, req: &str, host: &str, token:
                     .data
                     .games
                     .iter()
-                    .map(|g| g.name.clone())
+                    .map(|g| json!({"title":g.name,"id":g.id,"system":g.system}))
                     .collect();
                 let downloads: Vec<_> = app
                     .downloads()
@@ -119,12 +119,21 @@ fn respond(app: &Arc<App>, stream: &mut TcpStream, req: &str, host: &str, token:
                     .collect();
                 json!({"titles":titles,"downloads":downloads,"reading":app.overlay.view(app)["reading"]})
             }
+            "details" if app.on_screen() => {
+                let id = header(req, "X-Game").unwrap_or("");
+                if !id.is_empty() && app.data.lock().game(id).is_some() {
+                    app.send("remote", json!({"key":"details","text":id}));
+                }
+                Value::Null
+            }
             "guide" => {
                 app.guide_action("toggle");
                 Value::Null
             }
             "up" | "down" | "left" | "right" | "confirm" | "back" | "options" | "menu"
-            | "search" | "power" | "text" => {
+            | "search" | "power" | "text"
+                if app.on_screen() =>
+            {
                 app.send("remote",json!({"key":key,"text":header(req,"X-Search").unwrap_or("").chars().take(400).collect::<String>()}));
                 Value::Null
             }

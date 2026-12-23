@@ -16,6 +16,39 @@ use std::{
 const PACK:&str="https://github.com/cemu-project/cemu_graphic_packs/releases/download/Github991/graphicPacks991.zip";
 const DIGEST: &str = "c672f055263b4488112ca47618d1cf4d2105fd7f5f77035c5de6440286f53aca";
 
+/// Use public dump metadata or a bracketed identifier. Never infer IDs from a game name.
+pub fn detect(file: &Path, emu: &str) -> Option<String> {
+    let stem = file.file_stem()?.to_str()?.to_ascii_uppercase();
+    let pattern = match emu {
+        "pcsx2" => r"\b[A-Z]{4}-[0-9]{5}\b",
+        "cemu" => r"\b00050000[A-F0-9]{8}\b",
+        "eden" | "lichiibox" => r"\b01[A-F0-9]{14}\b",
+        _ => return None,
+    };
+    let re = regex::Regex::new(pattern).ok()?;
+    if emu == "cemu"
+        && file
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("rpx"))
+    {
+        let meta = file.parent()?.parent()?.join("meta/meta.xml");
+        if let Ok(f) = fs::File::open(meta) {
+            let mut xml = String::new();
+            f.take(1024 * 1024).read_to_string(&mut xml).ok()?;
+            let tag =
+                regex::Regex::new(r"(?i)<title_id[^>]*>\s*([0-9a-f]{16})\s*</title_id>").ok()?;
+            if let Some(c) = tag.captures(&xml) {
+                return re
+                    .find(&c[1].to_ascii_uppercase())
+                    .map(|m| m.as_str().to_owned());
+            }
+        }
+    }
+    let mut ids = re.find_iter(&stem);
+    let id = ids.next()?;
+    ids.next().is_none().then(|| id.as_str().to_owned())
+}
+
 fn paths(emu: &str, exe: &Path, title: &str) -> Result<(PathBuf, PathBuf)> {
     let dir = exe.parent().ok_or("Missing emulator directory")?;
     let hex = title.len() == 16 && title.bytes().all(|c| c.is_ascii_hexdigit());
@@ -298,4 +331,75 @@ fn preserves_pack_on_missing_update() {
     )
     .is_err());
     assert!(live.exists());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    fn archive(files: &[(&str, &str)]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, data) in files {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(data.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+    #[test]
+    fn detect_only_unambiguous_metadata() {
+        assert_eq!(
+            detect(Path::new("Game [000500001234abcd].wua"), "cemu").as_deref(),
+            Some("000500001234ABCD")
+        );
+        assert!(detect(
+            Path::new("A [000500001234abcd] [000500001234abce].wua"),
+            "cemu"
+        )
+        .is_none());
+        assert!(detect(Path::new("Game.wua"), "cemu").is_none());
+        let d = tempfile::tempdir().unwrap();
+        fs::create_dir(d.path().join("meta")).unwrap();
+        fs::write(
+            d.path().join("meta/meta.xml"),
+            "<title_id type='hexBinary'>000500001234abcd</title_id>",
+        )
+        .unwrap();
+        assert_eq!(
+            detect(&d.path().join("code/main.rpx"), "cemu").as_deref(),
+            Some("000500001234ABCD")
+        );
+    }
+    #[test]
+    fn only_matching_cemu_titles_are_selected() {
+        let bytes = archive(&[
+            (
+                "a/rules.txt",
+                "titleIds = 0005000011111111, 0005000022222222",
+            ),
+            ("a/shader.txt", "test"),
+            ("b/rules.txt", "titleIds = 0005000033333333"),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            unpack(&bytes, dir.path(), "cemu", "0005000022222222", false).unwrap(),
+            2
+        );
+        assert!(!dir.path().join("b").exists());
+        assert!(unpack(&bytes, dir.path(), "cemu", "0005000044444444", false).is_err());
+    }
+    #[test]
+    fn archive_cannot_escape_or_overwrite() {
+        for name in [
+            "romfs/../out.bin",
+            "romfs/evil.exe",
+            "romfs/evil.dll",
+            "romfs/a.PNG",
+        ] {
+            let bytes = archive(&[("romfs/A.png", "data"), (name, "bad")]);
+            let dir = tempfile::tempdir().unwrap();
+            assert!(unpack(&bytes, dir.path(), "eden", "", false).is_err());
+            assert_eq!(fs::read(dir.path().join("romfs/A.png")).unwrap(), b"data");
+        }
+    }
 }

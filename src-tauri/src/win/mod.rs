@@ -2,6 +2,7 @@
 pub mod audio;
 pub mod display;
 pub mod process;
+pub mod preview;
 pub mod registry;
 pub mod system;
 pub mod watcher;

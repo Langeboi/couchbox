@@ -2,7 +2,7 @@
 // Gamepads are polled with the browser Gamepad API (standard mapping), which
 // covers Xbox, DualShock/DualSense, Switch Pro and most generic pads.
 
-export type Action = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'menu' | 'options' | 'prevTab' | 'nextTab' | 'library' | 'search' | 'pageUp' | 'pageDown';
+export type Action = 'sessions' | 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'menu' | 'options' | 'prevTab' | 'nextTab' | 'library' | 'search' | 'pageUp' | 'pageDown';
 
 type Handler = (a: Action) => boolean | void;
 
@@ -63,7 +63,7 @@ window.addEventListener('mousemove', (e) => {
 
 // ---------- keyboard ----------
 const KEYS: Record<string, Action> = {
-  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  F8: 'sessions', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
   Enter: 'confirm', ' ': 'confirm', Escape: 'back', Backspace: 'back',
   m: 'menu', o: 'options', q: 'prevTab', e: 'nextTab', PageUp: 'pageUp', PageDown: 'pageDown',
   Tab: 'library', '/': 'search', y: 'library',
@@ -82,7 +82,7 @@ window.addEventListener('keydown', (ev) => {
 
 // ---------- gamepads ----------
 const BUTTONS: [number, Action][] = [
-  [0, 'confirm'], [1, 'back'], [2, 'options'], [3, 'library'], [9, 'menu'], [8, 'search'],
+  [11,'sessions'], [0, 'confirm'], [1, 'back'], [2, 'options'], [3, 'library'], [9, 'menu'], [8, 'search'],
   [4, 'prevTab'], [5, 'nextTab'], [6, 'pageUp'], [7, 'pageDown'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right'],
 ];
 const REPEAT_DELAY = 380;
@@ -108,6 +108,12 @@ let returning = false;
 window.addEventListener('blur', () => { returning = true; });
 let lastSig = '';
 export const navigation = { threshold: .55, swap: false, leader: -1 };
+export function setSwap(value:boolean){
+  if(navigation.swap===value)return;
+  navigation.swap=value;
+  returning=true;
+  deviceListeners.forEach(cb=>cb());
+}
 function poll() {
   const now = performance.now();
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];

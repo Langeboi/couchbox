@@ -1,3 +1,4 @@
+import {openConsole} from '../lib/console';
 import { Wave } from '../components/Wave';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppState, Game, Session } from '../lib/types';
@@ -151,6 +152,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
   useLayer((a) => {
     if (a === 'search') return startSearch();
     if (a === 'library') { sound.confirm(); setMenuOpen(true); return; }
+    if(a==='sessions'){openConsole();return;}
     if (a === 'menu') { sound.confirm(); onNav('guide'); return; }
     if (a === 'prevTab' || a === 'nextTab') {
       const cur = tabs.findIndex((t) => t.id === shelf);
