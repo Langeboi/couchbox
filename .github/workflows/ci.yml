@@ -5,8 +5,10 @@ on:
   pull_request:
 permissions:
   contents: read
+env:
+  CARGO_TERM_COLOR: never
 jobs:
-  build:
+  linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,12 +16,20 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: linux-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: linux-
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
       - run: npm ci
-      - run: npm test
       - run: npm run build
+      - run: npm test
   windows:
-    # Compiles the Smart Launch tracker with the same Windows PowerShell 5.1
-    # host that ships with Windows, then runs its synthetic window tests.
+    # The tests use real windows, processes and junctions, and the smoke test
+    # plays a stand-in game in the finished app.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,8 +37,29 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: windows-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: windows-
       - run: npm ci
-      - run: npm test
-      - name: Smart Launch tracker (Windows PowerShell)
-        shell: cmd
-        run: powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File test\smart-launch.ps1
+      - run: npm run build
+      # One at a time: they share the desktop.
+      - run: npm test -- -- --test-threads=1 --nocapture
+      - run: npm run dist
+      # The runner is an administrator, and WebView2 then only takes extra flags from
+      # this machine-wide policy. The smoke test uses the app through this port.
+      - run: reg add HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments /v Couchbox.exe /d --remote-debugging-port=9333 /f
+      - run: npm run smoke -- src-tauri/target/release/Couchbox.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-screenshots
+          path: smoke/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Couchbox-Setup
+          path: src-tauri/target/release/bundle/nsis/*.exe
