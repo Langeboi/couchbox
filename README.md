@@ -157,7 +157,7 @@ Couchbox is a Rust program (`src-tauri\`) built with [Tauri](https://tauri.app).
    The installer ends up in `src-tauri\target\release\bundle\nsis\`. (For development, `npm run dev` runs it with hot reload.)
 2. **Games**: put them in `C:\ROMs\<system>`, one folder per system:
 
-   `nes snes n64 gb gba nds 3ds gc wii wiiu switch genesis saturn dreamcast arcade ps1 ps2 ps3 psp xbox x360`
+   `nes snes n64 gb gba nds 3ds gc wii wiiu switch switch2 genesis saturn dreamcast arcade ps1 ps2 ps3 psp xbox x360`
 
    PS3 games go in `C:\ROMs\ps3` as extracted folders (`<Game>\PS3_GAME\USRDIR\EBOOT.BIN`). Multi-disc games with an `.m3u` show once. A `.png`/`.jpg` with the same name as the game file is used as its cover when there's no IGDB art.
 3. **Emulators**: install them under `C:\Emulators` (e.g. `C:\Emulators\Dolphin-x64\Dolphin.exe`, `C:\Emulators\PCSX2\pcsx2-qt.exe`) and they're found automatically. Anything elsewhere: set the path in **Settings > Emulators**. For RetroArch systems, install the cores from RetroArch's Online Updater (`mesen`, `snes9x`, `mupen64plus_next`, `gambatte`, `mgba`, `genesis_plus_gx`, `mednafen_saturn`, `flycast`, `fbneo`).
@@ -213,7 +213,8 @@ A confirmation prompt would sit behind Couchbox's closing screen; after 12 secon
 | PS3 | RPCS3 | `--no-gui --fullscreen` | Set per game in RPCS3 (custom config) |
 | PSP | PPSSPP | `--fullscreen --pause-menu-exit` | In PPSSPP |
 | Wii U | Cemu | `-f -g` | Graphic packs in Cemu |
-| Switch | Ryujinx / Eden / Citron | full screen flag | In the emulator |
+| Switch | Eden | -f -g | In the emulator |
+| Switch 2 | Lichiibox | -f -g | In the emulator |
 | Retro systems | RetroArch | `-f -L core` | Core options |
 
 In Game info, **Emulator output > Desktop default** leaves the desktop resolution and refresh rate alone. An override applies temporarily to the chosen display while the emulator runs. Couchbox requests the saved Windows mode again on suspension or exit. Each game keeps separate overrides for the monitor and TV. Older single-screen overrides still apply to the primary display until you select a new value for that screen. Internal rendering resolution remains an emulator setting.

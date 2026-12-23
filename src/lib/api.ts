@@ -53,12 +53,12 @@ function mockApi(): CouchboxApi {
     systems: [
       ['steam', 'Steam', '#66c0f4', ''],
       ['ps1', 'PlayStation', '#7f8a99', 'duckstation'], ['ps2', 'PlayStation 2', '#2c3e8c', 'pcsx2'], ['ps3', 'PlayStation 3', '#1d1d1f', 'rpcs3'], ['psp', 'PSP', '#3a3f47', 'ppsspp'],
-      ['gc', 'GameCube', '#5b4aa8', 'dolphin'], ['wii', 'Wii', '#9aa3ad', 'dolphin'], ['switch', 'Switch', '#d63a3a', 'ryujinx'], ['snes', 'Super Nintendo', '#6b5fb5', 'retroarch'],
+      ['gc', 'GameCube', '#5b4aa8', 'dolphin'], ['wii', 'Wii', '#9aa3ad', 'dolphin'], ['switch', 'Switch', '#d63a3a', 'eden'], ['switch2', 'Switch 2', '#e60012', 'lichiibox'], ['snes', 'Super Nintendo', '#6b5fb5', 'retroarch'],
       ['n64', 'Nintendo 64', '#2f8a3b', 'retroarch'], ['dreamcast', 'Dreamcast', '#e8792b', 'retroarch'],
     ].map(([id, name, color, emulator]) => ({ id, name, color, emulator, folder: `C:\\ROMs\\${id}`, installed: true })),
     emulators: [
       ['retroarch', 'RetroArch', true], ['dolphin', 'Dolphin', true], ['pcsx2', 'PCSX2', true], ['duckstation', 'DuckStation', true], ['rpcs3', 'RPCS3', true],
-      ['ppsspp', 'PPSSPP', true], ['cemu', 'Cemu', false], ['ryujinx', 'Ryujinx', true],
+      ['ppsspp', 'PPSSPP', true], ['cemu', 'Cemu', false], ['eden', 'Eden', true], ['lichiibox', 'Lichiibox', true],
     ].map(([id, name, ok]) => ({ id: id as string, name: name as string, path: ok ? `C:\\Emulators\\${name}\\${id}.exe` : null, notes: null, supportsScale: id === 'dolphin', savesOnClose: id === 'retroarch' || id === 'duckstation' })),
     games, sessions: [
       { gameId: 'g0', state: 'suspended', startedAt: now - 3600e3, suspendedAt: now - 20 * 60e3, playedMs: 47 * 60e3, emulator: 'rpcs3' },

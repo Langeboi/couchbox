@@ -19,7 +19,6 @@ interface Props {
 
 // Emulators that can run each system, for the "Emulator" picker.
 const ALTERNATIVES: Record<string, string[]> = {
-  switch: ['ryujinx', 'eden', 'citron'],
   ps1: ['duckstation', 'retroarch'],
   psp: ['ppsspp', 'retroarch'],
   nds: ['melonds', 'retroarch'],
@@ -49,7 +48,8 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
   }, [state.activeDisplay, display?.width, display?.height, display?.hz, game.pc]);
 
   const s = game.settings;
-  const emuId = s.emulator || sys?.emulator || '';
+  const fixed = game.system === 'switch' || game.system === 'switch2';
+  const emuId = (!fixed && s.emulator) || sys?.emulator || '';
   const emu = state.emulators.find((e) => e.id === emuId);
   const emuChoices = ALTERNATIVES[game.system] || [sys?.emulator || ''];
 

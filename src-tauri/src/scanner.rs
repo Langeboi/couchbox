@@ -148,8 +148,23 @@ pub fn system_folder(config: &Config, id: &str) -> String {
 
 pub fn scan_library(config: &Config) -> Vec<Game> {
     let mut all = Vec::new();
+    let roots = ["switch", "switch2"].map(|id| std::fs::canonicalize(system_folder(config, id)).ok());
     for sys in SYSTEMS {
-        for g in scan_system(sys, &system_folder(config, sys.id)) {
+        let other = match sys.id {
+            "switch" => roots[1].as_deref(),
+            "switch2" => roots[0].as_deref(),
+            _ => None,
+        };
+        let folder = system_folder(config, sys.id);
+        let own = std::fs::canonicalize(&folder).ok();
+        for g in scan_system(sys, &folder) {
+            // With nested roots the more specific library wins. Identical roots are ambiguous.
+            if let (Some(other), Some(own)) = (other, own.as_deref()) {
+                if other == own || (other.starts_with(own) &&
+                    std::fs::canonicalize(&g.file).is_ok_and(|p| p.starts_with(other))) {
+                    continue;
+                }
+            }
             all.push(Game {
                 id: game_id(sys.id, &g.file),
                 system: sys.id.into(),
@@ -176,6 +191,22 @@ mod tests {
         let mut c = Config::default();
         c.0.insert("romRoot".into(), json!(root.to_str().unwrap()));
         c
+    }
+
+    #[test]
+    fn switch_generation_comes_from_the_library() {
+        let root = tempfile::tempdir().unwrap();
+        let mut c = config(root.path());
+        for sub in ["switch", "switch2"] {
+            fs::create_dir(root.path().join(sub)).unwrap();
+            fs::write(root.path().join(sub).join("Test.XCI"), "").unwrap();
+        }
+        let games = scan_library(&c);
+        assert_eq!(games.len(), 2);
+        assert_ne!(games[0].system, games[1].system);
+        assert_ne!(games[0].id, games[1].id);
+        c.0.insert("systems".into(), json!({"switch2":{"folder":root.path().join("switch")}}));
+        assert!(scan_library(&c).is_empty());
     }
 
     #[test]

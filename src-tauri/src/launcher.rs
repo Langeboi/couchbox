@@ -67,8 +67,19 @@ impl EmulatorStatus {
     }
 }
 
+// A shared file extension cannot tell us which generation a game targets.
+fn fixed_emulator(system: &str) -> Option<&'static str> {
+    match system {
+        "switch" | "switch2" => emulators::system(system).map(|s| s.emulator),
+        _ => None,
+    }
+}
+
 /// The emulator that runs a system, after overrides.
 pub fn system_emulator<'a>(config: &'a Config, system: &str) -> &'a str {
+    if let Some(id) = fixed_emulator(system) {
+        return id;
+    }
     let base = emulators::system(system).map(|s| s.emulator).unwrap_or_default();
     config.text(&["systems", system, "emulator"]).unwrap_or(base)
 }
@@ -128,7 +139,12 @@ pub fn build_command(config: &Config, game: &Game, data_dir: &Path, prepare: imp
     static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""[^"]*"|\S+"#).unwrap());
 
     let settings = config.game(&game.id);
-    let id = settings["emulator"].as_str().filter(|s| !s.is_empty()).unwrap_or(system_emulator(config, &game.system));
+    let id = fixed_emulator(&game.system)
+        .or_else(|| settings["emulator"].as_str().filter(|s| !s.is_empty()))
+        .unwrap_or_else(|| system_emulator(config, &game.system));
+    if matches!(id, "eden" | "lichiibox") && fixed_emulator(&game.system) != Some(id) {
+        return Err(format!("Invalid emulator for {}.", game.system));
+    }
     let def = emulators::emulator(id).ok_or_else(|| format!("Unknown emulator {id}."))?;
     let exe = resolve_emulator(config, def).ok_or_else(|| format!("{} is not installed. Set its path in Settings.", def.name))?;
     let dir = Path::new(&exe).parent().unwrap_or(Path::new("")).to_string_lossy().into_owned();
@@ -333,6 +349,12 @@ impl Launcher {
             }
             return Ok(());
         }
+        if let Some(id) = fixed_emulator(&game.system) {
+            // Profile junctions and the emulator's writable NAND belong to one process.
+            if self.sessions.lock().iter().any(|s| s.emulator == id) {
+                return Err("Close the current game for this system before starting another.".into());
+            }
+        }
         // Only one game runs at a time: put the current one to sleep first.
         if let Some(active) = self.active() {
             if config.enabled("quickResume") { self.suspend(&active) } else { self.close(&active) }
@@ -351,6 +373,9 @@ impl Launcher {
         let command = build_command(config, game, &self.data_dir, |emulator, exe| self.host.prepare(config, emulator, exe, profile))?;
         let device = self.apply_mode(&settings);
         let mut process = Command::new(&command.exe);
+        if command.emulator == "lichiibox" {
+            process.env("LICHIIBOX_SESSION", "1");
+        }
         process.args(&command.args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         if let Some(dir) = Path::new(&command.exe).parent() {
             process.current_dir(dir);
@@ -555,6 +580,25 @@ mod tests {
 
     fn args(c: &Config, g: &Game, dir: &Path) -> Vec<String> {
         build_command(c, g, dir, |_, _| Ok(String::new())).unwrap().args
+    }
+
+    #[test]
+    fn switch_generations_ignore_stale_overrides_and_never_fall_back() {
+        let settings = json!({
+            "systems": {"switch":{"emulator":"lichiibox"}, "switch2":{"emulator":"eden"}},
+            "gameSettings":{"g":{"emulator":"ryujinx"}}
+        });
+        let (dir, c) = install(&["Eden/eden.exe", "Lichiibox/Lichiibox.exe"], settings);
+        for (system, expected) in [("switch","eden"), ("switch2","lichiibox")] {
+            let mut g = game(system);
+            g.file = "/roms/Æble & Måne.xci".into();
+            assert_eq!(system_emulator(&c, system), expected);
+            let cmd = build_command(&c, &g, dir.path(), |_, _| Ok(String::new())).unwrap();
+            assert_eq!(cmd.emulator, expected);
+            assert_eq!(cmd.args, ["-f", "-g", &g.file]);
+        }
+        std::fs::remove_file(dir.path().join("Eden/eden.exe")).unwrap();
+        assert!(build_command(&c, &game("switch"), dir.path(), |_, _| Ok(String::new())).is_err());
     }
 
     #[test]

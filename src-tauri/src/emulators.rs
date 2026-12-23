@@ -97,6 +97,13 @@ pub static EMULATORS: &[Emulator] = &[
         ..BASE
     },
     Emulator {
+        id: "lichiibox",
+        name: "Lichiibox",
+        exe: &["Lichiibox\\Lichiibox.exe"],
+        args: &["-f", "-g", "{rom}"],
+        ..BASE
+    },
+    Emulator {
         id: "citron",
         name: "Citron",
         exe: &["Citron\\citron.exe"],
@@ -157,7 +164,8 @@ pub static SYSTEMS: &[System] = &[
     System { id: "gc", name: "GameCube", emulator: "dolphin", core: "", ext: &["iso", "gcm", "rvz", "gcz", "ciso"], igdb: 21, color: "#5b4aa8" },
     System { id: "wii", name: "Wii", emulator: "dolphin", core: "", ext: &["iso", "wbfs", "rvz", "wad"], igdb: 5, color: "#9aa3ad" },
     System { id: "wiiu", name: "Wii U", emulator: "cemu", core: "", ext: &["wud", "wux", "wua", "rpx"], igdb: 41, color: "#1f8fc9" },
-    System { id: "switch", name: "Switch", emulator: "ryujinx", core: "", ext: &["nsp", "xci"], igdb: 130, color: "#d63a3a" },
+    System { id: "switch", name: "Switch", emulator: "eden", core: "", ext: &["nsp", "xci"], igdb: 130, color: "#d63a3a" },
+    System { id: "switch2", name: "Switch 2", emulator: "lichiibox", core: "", ext: &["nsp", "xci", "nup"], igdb: 508, color: "#e60012" },
     System { id: "genesis", name: "Mega Drive", emulator: "retroarch", core: "genesis_plus_gx_libretro.dll", ext: &["md", "gen", "bin", "zip"], igdb: 29, color: "#2b2b2b" },
     System { id: "saturn", name: "Saturn", emulator: "retroarch", core: "mednafen_saturn_libretro.dll", ext: &["cue", "chd"], igdb: 32, color: "#3c4a5c" },
     System { id: "dreamcast", name: "Dreamcast", emulator: "retroarch", core: "flycast_libretro.dll", ext: &["gdi", "cdi", "chd"], igdb: 23, color: "#e8792b" },

@@ -81,6 +81,7 @@ fn known_dirs(emulator: &str, exe: &Path) -> Vec<SaveDir> {
             if has("portable") { d.join("portable") } else { app_data().join("Ryujinx") },
             &[("save", &["bis", "user", "save"])],
         ),
+        "lichiibox" => (user_or("lichii"), &[("save", &["nand", "user", "save"])]),
         "eden" => (user_or("eden"), &[("save", &["nand", "user", "save"])]),
         "citron" => (user_or("citron"), &[("save", &["nand", "user", "save"])]),
         "azahar" => (user_or("Azahar"), &[("sdmc", &["sdmc"]), ("states", &["states"])]),
