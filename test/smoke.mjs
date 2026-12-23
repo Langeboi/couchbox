@@ -1,6 +1,8 @@
 // Runs the built app on Windows with a throwaway data folder and a stand-in
 // emulator, and uses it through the page like a person would:
 //   node test/smoke.mjs path\to\Couchbox.exe
+// Run it as a normal user. As an administrator WebView2 ignores the variable
+// that opens the debugging port; ci.yml shows the policy to set instead.
 import { chromium } from 'playwright-core';
 import { execFileSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';

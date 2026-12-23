@@ -83,7 +83,7 @@ const apps = ps(`Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVe
 check(`one entry in Installed apps (${apps.replace(/\r?\n/g, '; ')})`, apps.split(/\r?\n/).length === 1);
 const links = ps(`$w = New-Object -ComObject WScript.Shell; Get-ChildItem "$env:APPDATA\\Microsoft\\Windows\\Start Menu", ([Environment]::GetFolderPath('Desktop')) -Recurse -Filter *Couchbox*.lnk | % { $_.Name + ' -> ' + $w.CreateShortcut($_.FullName).TargetPath }`);
 check(`shortcuts point at the new version (${links.replace(/\r?\n/g, '; ')})`, links && links.split(/\r?\n/).every(l => l.toLowerCase().endsWith(path.join(newDir, 'Couchbox.exe').toLowerCase())));
-await measure('0.7.0', path.join(newDir, 'Couchbox.exe'), 9335, false);
+await measure('0.7.0', path.join(newDir, 'Couchbox.exe'), 9333, false);
 note(`installed: new ${mb(size(newDir))} MB`);
 const after = JSON.parse(fs.readFileSync(path.join(data, 'library.json'), 'utf8'));
 const ids = l => (l.games ?? l).map(g => g.id).sort().join();
