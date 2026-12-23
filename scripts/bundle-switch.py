@@ -14,7 +14,7 @@ EDEN = "33bd5c78d6f4d97e7c7d6167096e798b82da2c54"
 LICHII = "12cb2fc27646356d198108e6b374760133b2c2c9"
 
 
-def extract(archive, digest, dest, exe):
+def extract(archive, digest, dest, exe, plugin="platforms/qwindows.dll"):
     with archive.open('rb') as f:
         if 'sha256:' + hashlib.file_digest(f, 'sha256').hexdigest() != digest:
             raise ValueError('Artifact checksum mismatch')
@@ -26,11 +26,11 @@ def extract(archive, digest, dest, exe):
             p = PureWindowsPath(item.filename)
             if (p.anchor or not p.parts or ':' in item.filename or '\\' in item.filename
                     or any(part.endswith((' ', '.')) for part in p.parts)
-                    or p.parts[0].lower() in {'user', 'keys', 'nand', 'config'}
+                    or p.parts[0].lower() in {'user', 'keys', 'nand', 'config', 'dev_hdd0', 'dev_hdd1', 'dev_flash', 'savedata', 'config.yml'}
                     or stat.S_ISLNK(item.external_attr >> 16)):
                 raise ValueError(f'Unsafe archive member: {item.filename}')
             z.extract(item, dest)
-    for name in (exe, 'Qt6Core.dll', 'platforms/qwindows.dll'):
+    for name in (exe, 'Qt6Core.dll', plugin):
         if not (dest / name).is_file():
             raise ValueError(f'Missing {name}')
 

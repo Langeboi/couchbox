@@ -37,7 +37,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
     return () => { off(); end(); };
   }, []);
   const updateHint = {
-    idle: 'GitHub Releases', unavailable: 'Requires the Windows installer', checking: 'Checking…',
+    idle: 'GitHub Releases', unavailable: 'Unavailable for this build', checking: 'Checking…',
     downloading: 'Downloading ' + update.percent + '%', ready: 'Version ' + update.version,
     installing: 'Restarting…', failed: update.message, current: 'Up to date',
   }[update.phase];

@@ -986,7 +986,9 @@ fn build(handle: &AppHandle) -> Arc<App> {
     }
     start_at_sign_in(data.config.data.is_true(&["startOnLogin"]));
     let h = handle.clone();
-    let updates = Updates::new(version, std::env::temp_dir().join("couchbox-update"), is_installed().then(crate::updates::from_web), move |status| {
+    // Standard releases lack the private emulator bundle.
+    let standard_updates = is_installed() && option_env!("COUCHBOX_PRIVATE_BUNDLE").is_none();
+    let updates = Updates::new(version, std::env::temp_dir().join("couchbox-update"), standard_updates.then(crate::updates::from_web), move |status| {
         let _ = h.emit("couchbox", ("update", status));
         if status.phase == "ready" {
             let _ = h.emit("couchbox", ("toast", json!({ "kind": "info", "text": "Couchbox update ready · Restart from Settings" })));
