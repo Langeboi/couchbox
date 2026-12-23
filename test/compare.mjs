@@ -37,6 +37,8 @@ async function run(exe, port, electron) {
   // When the first picture was painted, by the page's own clock: independent of how fast this script attached.
   const painted = await page.waitForFunction(() => { const p = performance.getEntriesByName('first-contentful-paint')[0]; return p && performance.timeOrigin + p.startTime; }).then(h => h.jsonValue());
   const start = performance.timeOrigin + t0;
+  const parts = await page.evaluate(() => { const n = performance.getEntriesByType('navigation')[0]; return { origin: performance.timeOrigin, response: n.responseEnd, loaded: n.domContentLoadedEventEnd }; });
+  console.log(`parts: page begins ${Math.round(parts.origin - start)}, html ${Math.round(parts.response)}, loaded ${Math.round(parts.loaded)}, painted ${Math.round(painted - parts.origin)}`);
   return { app, browser, page, ready, painted: painted - start };
 }
 const stop = async r => { await r.browser.close().catch(() => {}); try { execFileSync('taskkill', ['/PID', String(r.app.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} await sleep(1500); };
@@ -64,7 +66,7 @@ async function measure(name, exe, port, electron) {
 fs.mkdirSync('C:/ROMs/gc', { recursive: true });
 for (let i = 0; i < 200; i++) fs.writeFileSync(`C:/ROMs/gc/Game ${i} (Europe).iso`, '');
 fs.mkdirSync(data, { recursive: true });
-fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({ romRoot: 'C:\\ROMs', bootAnimation: false, autoUpdate: false }));
+fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({ romRoot: 'C:\\ROMs', bootAnimation: false, autoUpdate: false, startOnLogin: true }));
 
 note(`installer: old ${mb(fs.statSync(oldSetup).size)} MB, new ${mb(fs.statSync(newSetup).size)} MB`);
 execFileSync(path.resolve(oldSetup), ['/S', '/currentuser']);
