@@ -1,0 +1,21 @@
+name: Performance overlay
+on:
+  push:
+    branches: [main]
+    paths: [crates/couchbox-perf/**, .github/workflows/perf.yml]
+  pull_request:
+    paths: [crates/couchbox-perf/**, .github/workflows/perf.yml]
+permissions:
+  contents: read
+jobs:
+  windows:
+    # Measures a real Direct3D window through Windows event tracing.
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: crates/couchbox-perf
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked -- --nocapture
+        env:
+          COUCHBOX_PERF_LIVE: 1

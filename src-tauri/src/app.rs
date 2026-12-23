@@ -5,6 +5,7 @@ use crate::emulators::{self, SYSTEMS};
 use crate::launcher::{emulator_status, system_emulator, EmulatorStatus, Exit, Launcher, LauncherHost, Phase};
 use crate::metadata::{Http, Metadata};
 use crate::nas::{NasStatus, NasSync};
+use crate::overlay::{self, Overlay};
 use crate::pc_session::{Command, PcHost, PcSession, Watcher};
 use crate::profiles::{PlayTime, Profiles};
 use crate::saves::SaveManager;
@@ -150,6 +151,7 @@ pub struct App {
     launcher: OnceLock<Arc<Launcher>>,
     pc: OnceLock<Arc<PcSession>>,
     pub updates: Arc<Updates>,
+    pub overlay: Overlay,
     pads: Mutex<Value>,
     hold_ms: Arc<AtomicU64>,
 
@@ -215,6 +217,19 @@ impl App {
 
     pub fn pc(&self) -> &Arc<PcSession> {
         self.pc.get().expect("set at startup")
+    }
+
+    pub fn handle(&self) -> &AppHandle {
+        &self.handle
+    }
+
+    pub fn guide_open(&self) -> bool {
+        self.guide.lock().is_some()
+    }
+
+    /// Couchbox itself is in front of the game.
+    pub fn on_screen(&self) -> bool {
+        self.visible.load(SeqCst) || self.covering.load(SeqCst)
     }
 
     fn display(&self) -> Option<Display> {
@@ -987,6 +1002,7 @@ fn build(handle: &AppHandle) -> Arc<App> {
         launcher: OnceLock::new(),
         pc: OnceLock::new(),
         updates: Arc::new(updates),
+        overlay: Overlay::default(),
         pads: Mutex::new(json!([])),
         hold_ms: Arc::new(AtomicU64::new(1500)),
         scanning: Mutex::default(),
@@ -1010,6 +1026,11 @@ fn build(handle: &AppHandle) -> Arc<App> {
     app
 }
 
+/// Keeps animations and controller input alive while a game covers the window.
+/// Every window has to use the same arguments, or WebView2 refuses to open it.
+pub const WEBVIEW_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion \
+     --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding";
+
 fn create_window(app: &Arc<App>) -> tauri::Result<()> {
     let mut builder = WebviewWindowBuilder::new(&app.handle, "main", WebviewUrl::default())
         .title("Couchbox")
@@ -1021,11 +1042,7 @@ fn create_window(app: &Arc<App>) -> tauri::Result<()> {
         .browser_accelerator_keys(cfg!(debug_assertions))
         .general_autofill_enabled(false)
         .disable_drag_drop_handler()
-        // Keep animations and controller input alive while a game covers the window.
-        .additional_browser_args(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion \
-             --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding",
-        )
+        .additional_browser_args(WEBVIEW_ARGS)
         .on_navigation(|url| matches!(url.host_str(), Some("tauri.localhost" | "localhost")) || url.scheme() == "tauri");
     if let Some(d) = app.display() {
         builder = builder.position(d.x as f64, d.y as f64);
@@ -1092,6 +1109,7 @@ pub fn run() {
             create_window(&app)?;
             shortcuts(&app);
             app.watch_displays();
+            overlay::start(&app);
             #[cfg(windows)]
             crate::win::system::keep_awake();
             background(&app, NOW, |app| loop {

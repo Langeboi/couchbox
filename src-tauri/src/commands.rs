@@ -80,6 +80,12 @@ fn run(app: &Arc<App>, method: &str, args: &[Value]) -> Result<Value> {
             app.state()
         }
         "switchProfile" => switch_profile(app, text(0), arg(1) == true)?,
+        "overlayView" => app.overlay.view(app),
+        "overlaySize" => {
+            app.overlay.set_size(arg(0), arg(1));
+            Value::Null
+        }
+        "allowFrameTiming" => app.overlay.allow()?.into(),
         "syncNas" => json!(app.sync_nas()),
         "minimize" => {
             app.minimize();

@@ -49,6 +49,20 @@ pub fn covers_monitor(h: HWND) -> bool {
     !is_minimized(h) && r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
 }
 
+/// The window being used right now.
+pub fn foreground() -> Option<HWND> {
+    Some(unsafe { GetForegroundWindow() }).filter(|h| !h.is_invalid())
+}
+
+/// Shows a window above everything else without taking focus from the game.
+pub fn float(h: HWND, to: crate::overlay::Area) {
+    let _ = unsafe { SetWindowPos(h, Some(HWND_TOPMOST), to.x, to.y, to.width, to.height, SWP_NOACTIVATE | SWP_SHOWWINDOW) };
+}
+
+pub fn hide(h: HWND) {
+    let _ = unsafe { ShowWindow(h, SW_HIDE) };
+}
+
 pub fn bring_to_front(h: HWND) {
     unsafe {
         if is_minimized(h) {

@@ -275,6 +275,7 @@ fn run(watch: Watch, commands: &Receiver<Command>, emit: &dyn Fn(Event)) -> bool
     let mut mouse = Mouse::default();
     let (mut paused, mut sent, mut next) = (false, Stage::Starting, 0i64);
     let mut placed: Option<Window> = None;
+    let mut game = 0;
     let mut wait = Duration::ZERO;
     loop {
         let command = match commands.recv_timeout(wait) {
@@ -323,6 +324,10 @@ fn run(watch: Watch, commands: &Receiver<Command>, emit: &dyn Fn(Event)) -> bool
             sent = tracker.stage;
             mouse.held = None;
             emit(Event::Stage(sent));
+        }
+        if let Some(w) = tracker.current.as_ref().filter(|w| sent == Stage::Playing && w.pid != game) {
+            game = w.pid;
+            emit(Event::Game(game));
         }
         if let Some(w) = tracker.current.clone().filter(|w| (assist || sent == Stage::Playing) && valid(w) && (changed || !w.same(placed.as_ref()))) {
             mouse.held = None;
@@ -379,10 +384,11 @@ mod tests {
         let (tx, rx) = channel();
         let watch = Watch { folder: dir.path().to_str().unwrap().into(), store: "steam".into(), target: None, show: false, mouse: true, borderless: false };
         let commands = start(watch, Box::new(move |e| { let _ = tx.send(e); }));
-        let mut stages = Vec::new();
+        let (mut stages, mut game) = (Vec::new(), 0);
         loop {
             match rx.recv_timeout(Duration::from_secs(60)).expect("the watcher reports back") {
                 Event::Stage(s) => stages.push(s),
+                Event::Game(pid) => game = pid,
                 Event::Closed(r) => break r.unwrap(),
                 Event::Home => panic!("no controller is connected"),
             }
@@ -391,6 +397,7 @@ mod tests {
         let _ = child.wait();
         assert_eq!(stages.first(), Some(&Stage::Launcher), "{stages:?}");
         assert_eq!(stages.last(), Some(&Stage::Playing), "{stages:?}");
+        assert_eq!(game, child.id());
     }
 
     #[test]

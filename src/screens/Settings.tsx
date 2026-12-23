@@ -4,6 +4,8 @@ import { useLayer } from '../lib/useLayer';
 import { sound } from '../lib/sound';
 import { api, isPreview } from '../lib/api';
 import { Hint } from '../components/common';
+import { STYLES } from '../components/PerfOverlay';
+import { step } from './OverlaySetup';
 
 interface Props {
   onOpenProfiles(): void;
@@ -56,6 +58,8 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
     { kind: 'header', label: 'Display' },
     { kind: 'action', id: 'output', label: 'Couchbox display', hint: '‹ ' + label + '  ·  ' + size + ' ›', run: () => choose(1) },
     { kind: 'info', id: 'screen', label: 'Current output', value: (output?.name || 'Desktop') + '  ·  Native desktop mode' },
+    { kind: 'action', id: 'overlay', label: 'Performance overlay', hint: STYLES.find(s => s.id === cfg.overlay.style)?.name + '  ·  Customize in the control center',
+      run: () => saveCfg({ overlay: { ...cfg.overlay, style: step(STYLES, cfg.overlay.style, 1) } }) },
     { kind: 'header', label: 'Library' },
     { kind: 'text', id: 'steamRoot', label: 'Steam folder', value: cfg.steamRoot || '', placeholder: 'Automatic · folder containing Steam.exe', save: v => saveCfg({ steamRoot: v.trim() }) },
     { kind: 'text', id: 'romRoot', label: 'Games folder', value: cfg.romRoot, save: (v) => saveCfg({ romRoot: v }) },

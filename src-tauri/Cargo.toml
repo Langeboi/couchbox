@@ -31,6 +31,7 @@ libc = "0.2"
 ureq = { version = "3.6", default-features = false, features = ["json", "gzip", "rustls", "platform-verifier"] }
 
 [target.'cfg(windows)'.dependencies]
+couchbox-perf = { path = "../crates/couchbox-perf" }
 junction = "2.1"
 ureq = { version = "3.6", default-features = false, features = ["json", "gzip", "native-tls"] }
 winreg = "0.55"

@@ -52,7 +52,8 @@ jobs:
       # The runner is an administrator, and WebView2 then only takes extra flags from
       # this machine-wide policy. The smoke test uses the app through this port.
       - run: reg add HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments /v Couchbox.exe /d --remote-debugging-port=9333 /f
-      - run: npm run smoke -- src-tauri/target/release/Couchbox.exe
+      - run: cargo build --locked --example stand-in-game --manifest-path crates/couchbox-perf/Cargo.toml
+      - run: npm run smoke -- src-tauri/target/release/Couchbox.exe crates/couchbox-perf/target/debug/examples/stand-in-game.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
