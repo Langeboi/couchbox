@@ -1,4 +1,5 @@
 import type { GuideState, AppState, CouchboxApi, Game } from './types';
+import { desktopApi } from './desktop';
 
 // Preview only. Each original cover occupies one cell of a 4 × 3 atlas.
 // A single decode supplies the whole shelf, grid, detail and launch views.
@@ -18,8 +19,8 @@ function demoCovers() {
   });
 }
 
-// In Electron the preload script provides window.couchbox. In a plain browser
-// (npm run web) we fall back to a mock so the UI can be developed anywhere.
+// In a plain browser (npm run web) there is no Rust side, so a mock lets the UI
+// be developed anywhere.
 function mockApi(): CouchboxApi {
   const sample = [
     ['ps3', 'Ridgeline', 'Cross the northern peaks on foot and retrace the last expedition of a missing cartographer.', 'Adventure'],
@@ -125,5 +126,6 @@ function mockApi(): CouchboxApi {
   };
 }
 
-export const api: CouchboxApi = window.couchbox ?? mockApi();
-export const isPreview = !window.couchbox;
+const desktop = desktopApi();
+export const api: CouchboxApi = desktop ?? mockApi();
+export const isPreview = !desktop;

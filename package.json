@@ -1,71 +1,32 @@
 {
   "name": "couchbox",
   "productName": "Couchbox",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Controller-first living room frontend for PC games and emulators on Windows",
-  "main": "electron/main.cjs",
   "license": "MIT",
   "scripts": {
-    "test": "node --test",
-    "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env COUCHBOX_DEV=1 electron .\"",
+    "web": "vite",
     "build": "tsc --noEmit && vite build",
-    "start": "electron .",
-    "dist": "npm run build && electron-builder --win nsis --x64 --publish never",
-    "dist:portable": "npm run build && electron-builder --win portable --x64 --publish never",
-    "web": "vite"
-  },
-  "build": {
-    "appId": "dev.couchbox.app",
-    "productName": "Couchbox",
-    "files": [
-      "dist/**",
-      "!dist/win-unpacked/**",
-      "electron/**",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "electron/helpers",
-        "to": "helpers"
-      }
-    ],
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "artifactName": "Couchbox-Setup-${version}.${ext}"
-    },
-    "directories": {
-      "output": "release"
-    },
-    "publish": {
-      "provider": "github",
-      "owner": "Langeboi",
-      "repo": "couchbox",
-      "releaseType": "draft"
-    }
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "dist": "tauri build",
+    "smoke": "node test/smoke.mjs"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11",
+    "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "concurrently": "^10.1.0",
-    "cross-env": "^10.1.0",
-    "electron": "^45.6.1",
-    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
-    "wait-on": "^9.5.1"
+    "vite": "^8.4.1"
   },
-  "author": "Lange"
+  "author": "Lange",
+  "private": true
 }
