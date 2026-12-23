@@ -1,0 +1,36 @@
+# Temporary: compares 0.6.0 with this branch on one machine. Removed before merging.
+name: Compare
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: cc6536a9b00280bf2ed9591f1569c660c3d409fb
+          path: old
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: compare-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: windows-
+      - run: npm ci && npm run dist
+      - run: npm ci && npm run dist
+        working-directory: old
+      - run: node test/compare.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compare
+          path: compare/
+          if-no-files-found: ignore
