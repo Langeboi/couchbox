@@ -29,11 +29,12 @@ pub fn user_sid() -> windows::core::Result<String> {
 }
 
 /// Adds the user to Performance Log Users. The group is named by its fixed ID because
-/// Windows translates the name.
+/// Windows translates the name. Without the explicit exit, PowerShell reports failure
+/// when the user was already a member.
 pub fn grant_script(sid: &str) -> String {
     format!(
         "try {{ Add-LocalGroupMember -SID S-1-5-32-559 -Member {sid} -ErrorAction Stop }} \
-         catch [Microsoft.PowerShell.Commands.MemberExistsException] {{ }}"
+         catch [Microsoft.PowerShell.Commands.MemberExistsException] {{ }}; exit 0"
     )
 }
 

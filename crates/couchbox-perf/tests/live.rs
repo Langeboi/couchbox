@@ -85,10 +85,12 @@ fn permission_script_adds_the_user_and_can_run_twice() {
     if !enabled() {
         return;
     }
-    let script = grant_script(&user_sid().unwrap());
-    for _ in 0..2 {
+    let sid = user_sid().unwrap();
+    let grant = grant_script(&sid);
+    let check = format!("if ((Get-LocalGroupMember -SID S-1-5-32-559).SID.Value -notcontains '{sid}') {{ exit 3 }}");
+    for script in [&grant, &grant, &check] {
         let out = std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &script]).output().unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            .args(["-NoProfile", "-NonInteractive", "-Command", script]).output().unwrap();
+        assert!(out.status.success(), "{script}: {:?} {}", out.status, String::from_utf8_lossy(&out.stderr));
     }
 }
