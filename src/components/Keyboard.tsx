@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLayer } from '../lib/useLayer';
+import { clickable } from '../lib/mouse';
 import { sound } from '../lib/sound';
 import { Hint, useInputDevice } from './common';
 
@@ -78,7 +79,9 @@ export function Keyboard({ value, onChange, onClose, resultCount, placeholder = 
     else if (a === 'prevTab' || a === 'nextTab') { /* ignore */ }
   });
 
-  return (
+  return <>
+    {/* Keeps clicks off the screen behind. While searching, a click there shows the results. */}
+    <div className="osk-shade" onClick={resultCount !== undefined ? onClose : undefined} />
     <div className="osk">
       <div className="osk-field">
         {resultCount !== undefined && <span className="osk-icon">⌕</span>}
@@ -89,16 +92,16 @@ export function Keyboard({ value, onChange, onClose, resultCount, placeholder = 
         {keys.map((row, ri) => (
           <div key={ri} className={`osk-row ${ri === 4 ? 'osk-row-wide' : ''}`}>
             {row.map((k, ci) => (
-              <span key={k} className={`osk-key ${ri === r && ci === c ? 'focused' : ''} ${k === 'done' ? 'osk-done' : ''}`}>{k === 'done' ? doneLabel : WIDE[k] || (flags && !upper ? k : k.toUpperCase())}</span>
+              <span key={k} {...clickable(() => { setR(ri); setC(ci); })} className={`osk-key ${ri === r && ci === c ? 'focused' : ''} ${k === 'done' ? 'osk-done' : ''}`}>{k === 'done' ? doneLabel : WIDE[k] || (flags && !upper ? k : k.toUpperCase())}</span>
             ))}
           </div>
         ))}
       </div>
       <div className="hints inline">
-        <Hint btn="a" label={physical && typed ? doneLabel : 'Type'} /><Hint btn="x" keycap="⌫" label="Delete" />
+        <Hint btn="a" label={physical && typed ? doneLabel : 'Type'} press={physical && typed ? onClose : undefined} /><Hint btn="x" keycap="⌫" label="Delete" />
         {flags && !physical && <><Hint btn="y" label="Shift" /><Hint btn="rt" label="Dot" /></>}
         <Hint btn="b" label={onCancel ? 'Cancel' : 'Back'} />{!physical && <Hint btn="menu" label={doneLabel} />}
       </div>
     </div>
-  );
+  </>;
 }

@@ -28,6 +28,11 @@ body {
   user-select: none;
 }
 html[data-input=keyboard] body:hover { cursor: default; }
+html[data-input=keyboard] [data-click], html[data-input=keyboard] [data-dir] { cursor: pointer; }
+.arrow { font-style: normal; padding: .3rem .6rem; margin: -.3rem 0; }
+html[data-input=keyboard] :is(.hint[data-click], .guide-step, .arrow):hover { color: #fff; filter: brightness(1.15); }
+html[data-input=keyboard] :is(.poster, .cf-item, .grid-item, .dl-row):hover { filter: brightness(1.12); }
+.osk-shade { position: fixed; inset: 0; z-index: 19; }
 code { background: var(--surface); padding: 0.1rem 0.4rem; border-radius: 0.3rem; font-size: 0.9em; }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
@@ -455,7 +460,7 @@ body { font-family: 'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif;
 /* The overlay's own window shows nothing but the panel. */
 .overlay-page, .overlay-page body, .overlay-page #root { background: transparent; }
 /* The copy in the Guide, at the place it will have in the game. */
-.perf-preview { position: absolute; z-index: 25; }
+.perf-preview { position: absolute; z-index: 25; pointer-events: none; }
 .perf-preview.topLeft { top: 2.4rem; left: 2.4rem; }
 .perf-preview.topRight { top: 2.4rem; right: 2.4rem; }
 .perf-preview.bottomLeft { bottom: 2.4rem; left: 2.4rem; }

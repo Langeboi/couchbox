@@ -2,6 +2,8 @@ import { Wave } from '../components/Wave';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppState, Game, Session } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
+import { getDevice } from '../lib/input';
+import { clickable, closeOutside, send, wheel } from '../lib/mouse';
 import { sound } from '../lib/sound';
 import { Clock, Cover, Hint, NavIcon, PadStatus, Stars } from '../components/common';
 import { Keyboard } from '../components/Keyboard';
@@ -112,6 +114,16 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
     { id: 'fav', label: game.settings.favorite ? '★ Favorite' : '☆ Favorite' },
     ...(session ? [{ id: 'close', label: 'Close game' }] : []),
   ] : [];
+
+  // Pointing at another game would move the whole shelf, so games wait for a click.
+  // A second click plays: the first may have moved another game under the pointer.
+  const pick = (i: number, clicks: number) => {
+    if (i === clampIdx || clicks > 1) send('confirm', () => setZone('shelf'));
+    else { sound.move(); moveTo(i); setZone('shelf'); }
+  };
+  // Without this the prompts for the games, like Sort & view, are out of the mouse's reach.
+  const leave = { onMouseLeave: () => { if (getDevice() === 'keyboard') setZone('shelf'); } };
+  const tabProps = (id: string) => clickable(() => { setZone('tabs'); setTabId(id); });
 
   const switchShelf = (id: string) => { setShelf(id); moveTo(0); setQuery(''); };
 
@@ -228,21 +240,21 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
     <div className={`home view-${view} ${searching ? 'searching' : ''}`}>
       <Backdrop game={game} color={sys?.color} />
 
-      <header className="topbar">
+      <header className="topbar" {...leave}>
         <nav className="tabs">
           {sections.map((t, i) => (
-            <span key={t.id} className={`tab ${selectedTab === t.id && !query ? 'selected' : ''} ${zone === 'tabs' && tabIdx === i ? 'focused' : ''}`}>
+            <span key={t.id} {...tabProps(t.id)} className={`tab ${selectedTab === t.id && !query ? 'selected' : ''} ${zone === 'tabs' && tabIdx === i ? 'focused' : ''}`}>
               {t.label}{t.kind === 'system' && <svg viewBox="0 0 16 10"><path d="M1 1l7 7 7-7" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>}
             </span>
           ))}
         </nav>
         <div className="status">
           {navTabs.map((t, j) => t.id === 'profiles' ? (
-            <span key={t.id} title={profile?.name} className={`profile-chip ${zone === 'tabs' && tabIdx === sections.length + j ? 'focused' : ''}`}>
+            <span key={t.id} {...tabProps(t.id)} title={profile?.name} className={`profile-chip ${zone === 'tabs' && tabIdx === sections.length + j ? 'focused' : ''}`}>
               <Avatar profile={profile} size={2.55} />
             </span>
           ) : (
-            <span key={t.id} className={`icon-btn ${zone === 'tabs' && tabIdx === sections.length + j ? 'focused' : ''}`} title={t.label}><NavIcon id={t.id} /></span>
+            <span key={t.id} {...tabProps(t.id)} className={`icon-btn ${zone === 'tabs' && tabIdx === sections.length + j ? 'focused' : ''}`} title={t.label}><NavIcon id={t.id} /></span>
           ))}
 
           <Clock />
@@ -270,11 +282,11 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
           </p>
         </div>
       ) : view === 'spotlight' ? (
-        <Spotlight games={games} idx={clampIdx} focused={zone === 'shelf'} sysById={sysById} sessions={sessionById} />
+        <Spotlight games={games} idx={clampIdx} focused={zone === 'shelf'} onPick={pick} onWheel={wheel('left', 'right', () => setZone('shelf'))} sysById={sysById} sessions={sessionById} />
       ) : view === 'carousel' ? (
-        <Carousel games={games} idx={clampIdx} focused={zone === 'shelf'} sysById={sysById} sessions={sessionById} />
+        <Carousel games={games} idx={clampIdx} focused={zone === 'shelf'} onPick={pick} onWheel={wheel('left', 'right', () => setZone('shelf'))} sysById={sysById} sessions={sessionById} />
       ) : (
-        <Grid games={games} idx={clampIdx} focused={zone === 'shelf'} sysById={sysById} sessions={sessionById} />
+        <Grid games={games} idx={clampIdx} focused={zone === 'shelf'} onPick={pick} sysById={sysById} sessions={sessionById} />
       )}
 
       {game && (
@@ -292,10 +304,10 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
           <p className="desc">{meta?.description || (meta?.found === false ? 'No description found for this game.' : 'Game info is available through IGDB in Settings.')}</p>
           </>}
           {cinematic && meta?.description && <p className="desc">{meta.description}</p>}
-          <div className="actions">
+          <div className="actions" {...leave}>
             {actions.map((a, i) => {
               const focus = zone === 'actions' && Math.min(actionIdx, actions.length - 1) === i;
-              return <span key={a.id} aria-label={a.label} data-label={a.label} className={`btn ${a.id === 'play' ? 'btn-primary' : ''} ${a.id === 'close' ? 'btn-danger' : ''} ${focus ? 'focused' : ''}`}>
+              return <span key={a.id} {...clickable(() => { setZone('actions'); setActionIdx(i); })} aria-label={a.label} data-label={a.label} className={`btn ${a.id === 'play' ? 'btn-primary' : ''} ${a.id === 'close' ? 'btn-danger' : ''} ${focus ? 'focused' : ''}`}>
                 {cinematic && a.id !== 'play' ? <ActionIcon id={a.id} favorite={game.settings.favorite} /> : a.label}
               </span>;
             })}
@@ -308,7 +320,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
         {game.playtime.seconds > 0 && <div><small>Time played</small><span>{formatPlaytime(game.playtime.seconds)}</span></div>}
       </aside>}
 
-      <DownloadWidget downloads={downloads} games={state.games} focused={zone === 'downloads'} />
+      <DownloadWidget downloads={downloads} games={state.games} focused={zone === 'downloads'} mouse={{ ...clickable(() => setZone('downloads')), ...leave }} />
 
       <footer className="hints">
         <div className="connection">
@@ -360,9 +372,9 @@ function PlatformList({ platforms, current, onChoose, onClose }: {
       sound.move(); move(Math.max(0, Math.min(platforms.length - 1, i + (a === 'up' ? -1 : 1))));
     }
   });
-  return <div className="side-panel-wrap"><aside className="side-panel platforms">
+  return <div className="side-panel-wrap" {...closeOutside}><aside className="side-panel platforms">
     <h2>Platforms</h2>
-    <div>{platforms.map((t, n) => <div key={t.id} ref={i === n ? selected : undefined}
+    <div>{platforms.map((t, n) => <div key={t.id} {...clickable(() => move(n))} ref={i === n ? selected : undefined}
       className={'menu-item' + (i === n ? ' focused' : '')}>{t.label}{t.id === current && ' ✓'}</div>)}</div>
     <footer className="hints inline"><Hint btn="a" label="Select" /><Hint btn="b" label="Back" /></footer>
   </aside></div>;
@@ -434,20 +446,20 @@ function Backdrop({ game, color }: { game?: Game; color?: string }) {
   );
 }
 
-interface ShelfProps { games: Game[]; idx: number; focused: boolean; sysById: Record<string, AppState['systems'][number]>; sessions: Map<string, Session> }
+interface ShelfProps { games: Game[]; idx: number; focused: boolean; onPick(i: number, clicks: number): void; onWheel?(e: React.WheelEvent): void; sysById: Record<string, AppState['systems'][number]>; sessions: Map<string, Session> }
 
 function StatusBadge({ s }: { s?: Session }) {
   if (!s) return null;
   return <span className={`badge badge-${s.state}`}>{s.state === 'running' ? '▶ Playing' : s.state === 'closing' ? 'Closing' : '❚❚ Suspended'}</span>;
 }
 
-function Spotlight({ games, idx, focused, sysById, sessions }: ShelfProps) {
+function Spotlight({ games, idx, focused, onPick, onWheel, sysById, sessions }: ShelfProps) {
   const start = Math.max(0, idx - 1);
-  return <div className={'filmstrip' + (focused ? ' is-focused' : '')}>
+  return <div className={'filmstrip' + (focused ? ' is-focused' : '')} onWheel={onWheel}>
     {games.slice(start, idx + 15).map((g, j) => {
       const offset = start + j - idx;
       const x = offset < 0 ? -9.35 : offset > 0 ? 13.45 + (offset - 1) * 9.35 : 0;
-      return <div className={'poster' + (!offset ? ' current' : '')} key={g.id}
+      return <div className={'poster' + (!offset ? ' current' : '')} key={g.id} data-click="" onClick={e => onPick(start + j, e.detail)}
         style={{ transform: 'translateX(' + x + 'rem) scale(' + (!offset ? 1.5 : 1) + ')' }}>
         <Cover game={g} system={sysById[g.system]} />
         <StatusBadge s={sessions.get(g.id)} />
@@ -457,12 +469,12 @@ function Spotlight({ games, idx, focused, sysById, sessions }: ShelfProps) {
 }
 
 /** Box art front and centre: the selected cover is big, its neighbours fan out in 3D. */
-function Carousel({ games, idx, focused, sysById, sessions }: ShelfProps) {
+function Carousel({ games, idx, focused, onPick, onWheel, sysById, sessions }: ShelfProps) {
   const span = 6;
   const from = Math.max(0, idx - span);
   const to = Math.min(games.length, idx + span + 1);
   return (
-    <div className={`carousel ${focused ? 'is-focused' : ''}`}>
+    <div className={`carousel ${focused ? 'is-focused' : ''}`} onWheel={onWheel}>
       {games.slice(from, to).map((g, j) => {
         const i = from + j;
         const d = i - idx;
@@ -475,7 +487,7 @@ function Carousel({ games, idx, focused, sysById, sessions }: ShelfProps) {
           opacity: ad > 5 ? 0 : 1 - Math.max(0, ad - 3) * 0.3,
         };
         return (
-          <div key={g.id} className={`cf-item ${d === 0 ? 'center' : ''}`} style={style}>
+          <div key={g.id} data-click="" onClick={(e) => onPick(i, e.detail)} className={`cf-item ${d === 0 ? 'center' : ''}`} style={style}>
             <Cover game={g} system={sysById[g.system]} size="lg" />
             <StatusBadge s={sessions.get(g.id)} />
           </div>
@@ -485,7 +497,7 @@ function Carousel({ games, idx, focused, sysById, sessions }: ShelfProps) {
   );
 }
 
-function Grid({ games, idx, focused, sysById, sessions }: ShelfProps) {
+function Grid({ games, idx, focused, onPick, sysById, sessions }: ShelfProps) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current?.children[idx] as HTMLElement | undefined;
@@ -495,7 +507,7 @@ function Grid({ games, idx, focused, sysById, sessions }: ShelfProps) {
     <div className="grid-wrap">
       <div className="grid" ref={ref} style={{ gridTemplateColumns: `repeat(${GRID_COLS}, 1fr)` }}>
         {games.map((g, i) => (
-          <div key={g.id} className={`grid-item ${i === idx ? 'selected' : ''} ${focused && i === idx ? 'focused' : ''}`}>
+          <div key={g.id} data-click="" onClick={(e) => onPick(i, e.detail)} className={`grid-item ${i === idx ? 'selected' : ''} ${focused && i === idx ? 'focused' : ''}`}>
             <Cover game={g} system={sysById[g.system]} />
             <StatusBadge s={sessions.get(g.id)} />
           </div>
@@ -529,7 +541,7 @@ function LibraryMenu({ view, sort, onView, onSort, onSearch, onClose }: {
     }
   });
   return (
-    <div className="side-panel-wrap">
+    <div className="side-panel-wrap" {...closeOutside}>
       <aside className="side-panel">
         <h2>Library</h2>
         {rows.map((r, n) => {
@@ -538,7 +550,7 @@ function LibraryMenu({ view, sort, onView, onSort, onSearch, onClose }: {
             <div key={r.id}>
               {r.id === 'view-spotlight' && <h3 className="section">View</h3>}
               {r.id === 'sort-name' && <h3 className="section">Sort by</h3>}
-              <div className={`menu-item ${n === i ? 'focused' : ''}`}>
+              <div {...clickable(() => setI(n))} className={`menu-item ${n === i ? 'focused' : ''}`}>
                 <span>{r.label}</span>{checked && <span className="check">✓</span>}
               </div>
             </div>

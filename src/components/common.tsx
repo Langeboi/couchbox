@@ -1,7 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import type { Game, SystemInfo, XPad } from '../lib/types';
 import { formatClock } from '../lib/format';
-import { getDevice, getPads, onDeviceChanged, onPadsChanged, padBrand, type InputDevice, type PadSnapshot } from '../lib/input';
+import { send } from '../lib/mouse';
+import { type Action, getDevice, getPads, onDeviceChanged, onPadsChanged, padBrand, type InputDevice, type PadSnapshot } from '../lib/input';
 
 export function Clock() {
   const [now, setNow] = useState(new Date());
@@ -108,24 +109,33 @@ const GLYPHS: Partial<Record<InputDevice, Record<Btn, string>>> & { xbox: Record
   xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', view: '⧉', menu: '≡' },
 };
 
+const ACTIONS: Record<Btn, Action> = {
+  a: 'confirm', b: 'back', x: 'options', y: 'library', lb: 'prevTab', rb: 'nextTab', lt: 'pageUp', rt: 'pageDown', view: 'search', menu: 'menu',
+};
+
 // Prompts for things only a controller does keep the last controller's buttons.
 let lastPad: InputDevice = 'playstation';
 onDeviceChanged(() => { if (getDevice() !== 'keyboard') lastPad = getDevice(); });
 
 /**
- * Button prompt for the device in use. `keycap` names another key where a
+ * Button prompt for the device in use. Clicking it does what the button does. `keycap` names another key where a
  * screen has its own, and `padOnly` is for controls the keyboard doesn't have.
  */
-export function Hint({ btn, label, keycap, padOnly }: { btn: Btn; label: string; keycap?: string; padOnly?: boolean }) {
+export function Hint({ btn, label, keycap, padOnly, press = () => send(ACTIONS[btn]) }: { btn: Btn; label: string; keycap?: string; padOnly?: boolean; press?(): void }) {
   const current = useInputDevice();
   const device = padOnly && current === 'keyboard' ? lastPad : current;
   const g = device === 'keyboard' && keycap || (GLYPHS[device] || GLYPHS.xbox)[btn];
   return (
-    <span className="hint">
+    <span className="hint" {...(!padOnly && { 'data-click': '', onClick: press })}>
       <span className={`btn-glyph btn-${btn} ${device === 'keyboard' ? 'keycap' : ''}`}>{g}</span>
       {label}
     </span>
   );
+}
+
+/** A value with arrows that step through the choices, inside a clickable row. */
+export function Choice({ children }: { children: ReactNode }) {
+  return <><i className="arrow" data-dir="left">‹</i>{children}<i className="arrow" data-dir="right">›</i></>;
 }
 
 export function NavIcon({ id }: { id: string }) {

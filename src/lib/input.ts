@@ -20,7 +20,8 @@ export function pushLayer(handler: Handler): () => void {
   };
 }
 
-function dispatch(a: Action) {
+/** Send an action to the newest layer that takes it. */
+export function dispatch(a: Action) {
   for (let i = layers.length - 1; i >= 0; i--) {
     if (layers[i].handler(a) !== false) return;
   }

@@ -81,3 +81,5 @@ An automated Windows check covers the three styles over a stand-in Direct3D 11 g
 1. On Home, alternate between a controller button, a key and the mouse. Verify the prompts change at once each time and the pointer hides while the controller is in use.
 2. Do the same with an Xbox and a PlayStation controller connected together. Verify the prompts match the one pressed last.
 3. Use only the controller to start a game, open and close the Guide, and return Home. Verify the prompts never change to keys by themselves.
+4. With only a mouse, open every icon in the top bar and return with a right click. Select a game, start it with a second click, and return Home.
+5. Rest the pointer on a list, then scroll the list with a controller. Verify the highlight stays with the controller.

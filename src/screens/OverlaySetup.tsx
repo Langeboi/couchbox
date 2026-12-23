@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Hint } from '../components/common';
+import { Choice, Hint } from '../components/common';
 import { ITEMS, STYLES } from '../components/PerfOverlay';
 import { api } from '../lib/api';
+import { clickable, closeOutside } from '../lib/mouse';
 import { sound } from '../lib/sound';
 import type { OverlaySettings, Reading } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
@@ -62,17 +63,17 @@ export function OverlaySetup({ settings: s, reading, save, onClose }: Props) {
     failed: 'Windows could not measure FPS. The other readings still work.',
     ready: '',
   }[reading?.timing ?? 'ready'];
-  return <div className="side-panel-wrap smart-launch perf-setup">
+  return <div className="side-panel-wrap smart-launch perf-setup" {...closeOutside}>
     <aside className="side-panel">
       <h2>Performance overlay</h2>
       <div className="launch-title">Changes show on screen as you make them.</div>
-      {rows.map((r, i) => <div key={r.label} className={'setting' + (i === at ? ' focused' : '')}>
-        <span>{r.label}</span>{r.value && <span className="launch-choice">{'‹  '}{r.value}{'  ›'}</span>}
+      {rows.map((r, i) => <div key={r.label} {...clickable(() => setFocus(i))} className={'setting' + (i === at ? ' focused' : '')}>
+        <span>{r.label}</span>{r.value && <span className="launch-choice"><Choice>{r.value}</Choice></span>}
       </div>)}
       {items.length > 0 && <h3>Show</h3>}
       <div className="perf-items">{items.map((item, i) => {
         const on = s.show.includes(item.id);
-        return <div key={item.id} className={'setting' + (i + rows.length === at ? ' focused' : '') + (on ? '' : ' off')}>
+        return <div key={item.id} {...clickable(() => setFocus(i + rows.length))} className={'setting' + (i + rows.length === at ? ' focused' : '') + (on ? '' : ' off')}>
           <span>{item.name}</span><span>{on ? 'On' : 'Off'}</span>
         </div>;
       })}</div>
