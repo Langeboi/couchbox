@@ -72,9 +72,9 @@ export function SmartLaunch({ state, game, save, onClose }: Props) {
       {s.launcherMouse !== false && <div className="launch-controls">
         <h3>In the launcher</h3>
         <span>Left stick · Move</span><span>Right stick · Scroll</span>
-        <Hint btn="a" label="Click" /><Hint btn="b" label="Right click" />
-        <Hint btn="y" label="Windows keyboard" /><Hint btn="x" label="Mark as playing" />
-        <Hint btn="menu" label="Return Home" />
+        <Hint btn="a" padOnly label="Click" /><Hint btn="b" padOnly label="Right click" />
+        <Hint btn="y" padOnly label="Windows keyboard" /><Hint btn="x" padOnly label="Mark as playing" />
+        <Hint btn="menu" padOnly label="Return Home" />
       </div>}
       {draft === null && error && <p role="alert">{error}</p>}
       <footer className="hints"><Hint btn="a" label="Change" /><Hint btn="b" label="Back" /></footer>

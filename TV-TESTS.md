@@ -75,3 +75,9 @@ An automated Windows check covers the three styles over a stand-in Direct3D 11 g
 4. Check every corner and size on the 4K TV and the 1440p monitor. Verify the game keeps controller, mouse and keyboard input.
 5. Play for ten minutes with the overlay on and off. Watch for lower FPS, stutter or lost variable refresh rate.
 6. Alt+Tab out, open the Guide, and close the game. Verify the overlay disappears each time.
+
+## Button prompts on Windows
+
+1. On Home, alternate between a controller button, a key and the mouse. Verify the prompts change at once each time and the pointer hides while the controller is in use.
+2. Do the same with an Xbox and a PlayStation controller connected together. Verify the prompts match the one pressed last.
+3. Use only the controller to start a game, open and close the Guide, and return Home. Verify the prompts never change to keys by themselves.

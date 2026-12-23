@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLayer } from '../lib/useLayer';
 import { sound } from '../lib/sound';
-import { Hint } from './common';
+import { Hint, useInputDevice } from './common';
 
 const ROWS = [
   '1234567890'.split(''),
@@ -30,6 +30,9 @@ export function Keyboard({ value, onChange, onClose, resultCount, placeholder = 
     ['space', 'del', 'clear', 'done']] : ROWS;
   const [r, setR] = useState(1);
   const [c, setC] = useState(0);
+  // After typing on a physical keyboard, Enter finishes instead of pressing the highlighted key.
+  const physical = useInputDevice() === 'keyboard';
+  const [typed, setTyped] = useState(physical && value !== '');
   const val = useRef(value);
   val.current = value;
 
@@ -45,16 +48,19 @@ export function Keyboard({ value, onChange, onClose, resultCount, placeholder = 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.key.startsWith('Arrow')) { setTyped(false); return; }
       if (e.key.length === 1 && e.key !== ' ') { onChange(val.current + (flags ? e.key : e.key.toLowerCase())); }
       else if (e.key === 'Backspace') { onChange(val.current.slice(0, -1)); }
       else if (e.key === ' ' ) { onChange(val.current + ' '); }
+      else if (e.key === 'Enter' && typed) { if (!e.repeat) { sound.confirm(); onClose(); } }
       else return;
+      if (e.key !== 'Enter') setTyped(true);
       e.preventDefault();
       e.stopImmediatePropagation();
     };
     window.addEventListener('keydown', h, true);
     return () => window.removeEventListener('keydown', h, true);
-  }, [onChange, flags]);
+  }, [onChange, onClose, flags, typed]);
 
   useLayer((a) => {
     const row = keys[r];
@@ -89,8 +95,9 @@ export function Keyboard({ value, onChange, onClose, resultCount, placeholder = 
         ))}
       </div>
       <div className="hints inline">
-        <Hint btn="a" label="Type" /><Hint btn="x" label="Delete" />{flags && <><Hint btn="y" label="Shift" /><Hint btn="rt" label="Dot" /></>}
-        <Hint btn="b" label={onCancel ? 'Cancel' : 'Back'} /><Hint btn="menu" label={doneLabel} />
+        <Hint btn="a" label={physical && typed ? doneLabel : 'Type'} /><Hint btn="x" keycap="⌫" label="Delete" />
+        {flags && !physical && <><Hint btn="y" label="Shift" /><Hint btn="rt" label="Dot" /></>}
+        <Hint btn="b" label={onCancel ? 'Cancel' : 'Back'} />{!physical && <Hint btn="menu" label={doneLabel} />}
       </div>
     </div>
   );

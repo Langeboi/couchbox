@@ -81,6 +81,25 @@ try {
   await until('keyboard focus', () => page.evaluate(() => document.hasFocus()));
   screenshot('1-home');
 
+  // Button prompts follow the last used device. The runner has no controller, so pretend one.
+  const prompt = () => page.$eval('.hints .btn-x', e => e.textContent);
+  const pad = (id, pressed) => page.evaluate(([id, pressed]) => {
+    const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: pressed && i === 10, value: 0 }));
+    navigator.getGamepads = () => [{ index: 0, id, buttons, axes: [0, 0, 0, 0], timestamp: performance.now() }];
+    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  }, [id, pressed]);
+  for (const [id, button] of [['Xbox (045e)', 'X'], ['DualSense (054c)', '□'], ['Xbox (045e)', 'X']]) {
+    await page.keyboard.press('Shift');
+    assert.equal(await prompt(), 'O');
+    await pad(id, true);
+    assert.equal(await prompt(), button);
+    await page.keyboard.press('Shift');
+    assert.equal(await prompt(), 'O', 'a held button does not take the prompts back');
+    await pad(id, false);
+  }
+  await page.evaluate(() => { delete navigator.getGamepads; });
+  step('button prompts follow the device');
+
   await page.keyboard.press('Enter');
   await until('game start', async () => (await session())?.state === 'running');
   await until('loading screen to step aside', async () => !await page.$('.launch-splash'));

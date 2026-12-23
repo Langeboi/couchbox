@@ -120,8 +120,8 @@ export function App() {
           <span className="spinner" />
           {cover.phase === 'starting' && <p className="muted small">{coverGame.pc ? 'Hold Back + Start or press Ctrl+Alt+H to return Home.' : 'Hold Back + Start to return to Couchbox.'}</p>}
           {coverGame.pc && coverGame.settings.launcherMouse !== false && <div className="launch-tips">
-            <span>In the launcher</span><Hint btn="a" label="Click" /><Hint btn="b" label="Right click" />
-            <Hint btn="y" label="Keyboard" /><Hint btn="menu" label="Home" />
+            <span>In the launcher</span><Hint btn="a" padOnly label="Click" /><Hint btn="b" padOnly label="Right click" />
+            <Hint btn="y" padOnly label="Keyboard" /><Hint btn="menu" padOnly label="Home" />
           </div>}
         </div>
       )}

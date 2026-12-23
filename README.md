@@ -135,6 +135,8 @@ With Twitch credentials configured, missing titles are sent to IGDB automaticall
 | Hold Back + Start | | Return Home from a game |
 | Power icon in the top bar | | Sleep, restart, shut down or exit |
 
+Button prompts follow whatever you used last. Press a controller button and they show that controller's buttons. Press a key or move the mouse and they show keys, and the pointer appears.
+
 ## Updates from GitHub Releases
 
 Windows installer builds check Langeboi/couchbox for stable updates shortly after startup and every six hours. **Settings > Automatically download Couchbox updates** disables background checks when switched off. To check manually use **Check for updates**. When ready choose **Restart and install update**. Close all games including suspended sessions, finish or cancel artwork downloads and let NAS sync finish first. Development builds require manual updates.

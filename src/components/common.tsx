@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Game, SystemInfo, XPad } from '../lib/types';
 import { formatClock } from '../lib/format';
-import { getPads, onPadsChanged, padBrand, type PadSnapshot } from '../lib/input';
+import { getDevice, getPads, onDeviceChanged, onPadsChanged, padBrand, type InputDevice, type PadSnapshot } from '../lib/input';
 
 export function Clock() {
   const [now, setNow] = useState(new Date());
@@ -17,6 +17,9 @@ export function usePads(): PadSnapshot[] {
   useEffect(() => onPadsChanged(() => setPads([...getPads()])), []);
   return pads;
 }
+
+/** What the person is using right now: the keyboard and mouse, or a brand of controller. */
+export const useInputDevice = (): InputDevice => useSyncExternalStore(onDeviceChanged, getDevice);
 
 export function Stars({ rating }: { rating?: number | null }) {
   if (rating == null) return <span className="stars muted">No rating</span>;
@@ -96,20 +99,30 @@ export function PadStatus({ xpads }: { xpads: XPad[] }) {
   );
 }
 
-const GLYPHS: Record<string, Record<string, string>> = {
+type Btn = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'view' | 'menu';
+const GLYPHS: Partial<Record<InputDevice, Record<Btn, string>>> & { xbox: Record<Btn, string> } = {
+  // The keys that do the same in KEYS, lib/input.ts.
+  keyboard: { a: 'Enter', b: 'Esc', x: 'O', y: 'Tab', lb: 'Q', rb: 'E', lt: 'PgUp', rt: 'PgDn', view: '/', menu: 'M' },
   playstation: { a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', view: 'Create', menu: 'Options' },
   nintendo: { a: 'B', b: 'A', x: 'Y', y: 'X', lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR', view: '−', menu: '+' },
   xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', view: '⧉', menu: '≡' },
 };
 
-/** Button prompt that matches the brand of the first connected controller. */
-export function Hint({ btn, label }: { btn: 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'view' | 'menu'; label: string }) {
-  const pads = usePads();
-  const brand = pads[0] ? padBrand(pads[0].id) : 'playstation';
-  const g = (GLYPHS[brand] || GLYPHS.xbox)[btn];
+// Prompts for things only a controller does keep the last controller's buttons.
+let lastPad: InputDevice = 'playstation';
+onDeviceChanged(() => { if (getDevice() !== 'keyboard') lastPad = getDevice(); });
+
+/**
+ * Button prompt for the device in use. `keycap` names another key where a
+ * screen has its own, and `padOnly` is for controls the keyboard doesn't have.
+ */
+export function Hint({ btn, label, keycap, padOnly }: { btn: Btn; label: string; keycap?: string; padOnly?: boolean }) {
+  const current = useInputDevice();
+  const device = padOnly && current === 'keyboard' ? lastPad : current;
+  const g = device === 'keyboard' && keycap || (GLYPHS[device] || GLYPHS.xbox)[btn];
   return (
     <span className="hint">
-      <span className={`btn-glyph btn-${btn}`}>{g}</span>
+      <span className={`btn-glyph btn-${btn} ${device === 'keyboard' ? 'keycap' : ''}`}>{g}</span>
       {label}
     </span>
   );

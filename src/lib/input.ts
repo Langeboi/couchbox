@@ -26,6 +26,40 @@ function dispatch(a: Action) {
   }
 }
 
+// ---------- input in use ----------
+// Button prompts follow whatever was touched last: a controller, or the
+// keyboard and mouse. Only new presses and real movement count, so a held
+// button, a drifting stick or a bumped table cannot make them flicker.
+export type InputDevice = 'keyboard' | PadBrand;
+let device: InputDevice = 'playstation';
+const deviceListeners = new Set<() => void>();
+export const getDevice = () => device;
+export function onDeviceChanged(cb: () => void) { deviceListeners.add(cb); return () => { deviceListeners.delete(cb); }; }
+
+function setDevice(d: InputDevice) {
+  document.documentElement.dataset.input = d === 'keyboard' ? 'keyboard' : 'pad';
+  if (d === device) return;
+  device = d;
+  deviceListeners.forEach((l) => l());
+}
+setDevice(device);
+
+// Capture, because the on-screen keyboard stops the keys it uses.
+// Not Alt: Couchbox taps it itself to bring its window to the front (win/window.rs).
+window.addEventListener('keydown', (e) => { if (!e.repeat && e.key !== 'Alt') setDevice('keyboard'); }, true);
+window.addEventListener('mousedown', () => setDevice('keyboard'), true);
+window.addEventListener('wheel', () => setDevice('keyboard'), { capture: true, passive: true });
+
+const MOUSE_TRAVEL = 8; // pixels in one go
+let mouseFrom: { x: number; y: number; last: number } | null = null;
+window.addEventListener('mousemove', (e) => {
+  // Browsers also send this when the page changes under a resting pointer.
+  if (!document.hasFocus()) return;
+  if (!mouseFrom || e.timeStamp - mouseFrom.last > 200) mouseFrom = { x: e.screenX, y: e.screenY, last: e.timeStamp };
+  mouseFrom.last = e.timeStamp;
+  if (Math.hypot(e.screenX - mouseFrom.x, e.screenY - mouseFrom.y) >= MOUSE_TRAVEL) setDevice('keyboard');
+}, true);
+
 // ---------- keyboard ----------
 const KEYS: Record<string, Action> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
@@ -59,12 +93,12 @@ let snapshot: PadSnapshot[] = [];
 export const getPads = () => snapshot;
 export function onPadsChanged(cb: () => void) { listeners.add(cb); return () => { listeners.delete(cb); }; }
 
-function press(key: string, a: Action, down: boolean, now: number, repeat: boolean) {
+function press(key: string, a: Action, down: boolean, now: number, repeat: boolean, brand: PadBrand) {
   if (!down) { held.delete(key); return; }
-  if (returning) { held.set(key, Infinity); return; }
+  if (returning) { held.set(key, Infinity); setDevice(brand); return; }
   const next = held.get(key);
-  if (next === undefined) { held.set(key, now + REPEAT_DELAY); dispatch(a); }
-  else if (repeat && now >= next) { held.set(key, now + REPEAT_RATE); dispatch(a); }
+  if (next === undefined) { held.set(key, now + REPEAT_DELAY); setDevice(brand); dispatch(a); }
+  else if (repeat && now >= next) { held.set(key, now + REPEAT_RATE); setDevice(brand); dispatch(a); }
 }
 
 // Ignore buttons still held from the game (especially Back + Start) when
@@ -80,15 +114,20 @@ function poll() {
     if (!p) continue;
     snap.push({ index: p.index, id: p.id, buttons: p.buttons.map((b) => b.pressed), axes: [...p.axes], timestamp: p.timestamp });
     if (!document.hasFocus()) continue;
+    const brand = padBrand(p.id);
+    // Buttons and sticks without an action of their own count as use too.
+    const was = snapshot.find((s) => s.index === p.index);
+    if (p.buttons.some((b, i) => b.pressed && !was?.buttons[i])
+      || (was && p.axes.some((v, i) => Math.abs(v) > 0.55 && Math.abs(was.axes[i]) <= 0.55))) setDevice(brand);
     for (const [b, a] of BUTTONS) {
       const dir = a === 'up' || a === 'down' || a === 'left' || a === 'right' || a === 'pageUp' || a === 'pageDown';
-      press(`${p.index}:b${b}`, a, !!p.buttons[b]?.pressed, now, dir);
+      press(`${p.index}:b${b}`, a, !!p.buttons[b]?.pressed, now, dir, brand);
     }
     const [x = 0, y = 0] = p.axes;
-    press(`${p.index}:sl`, 'left', x < -0.55, now, true);
-    press(`${p.index}:sr`, 'right', x > 0.55, now, true);
-    press(`${p.index}:su`, 'up', y < -0.55, now, true);
-    press(`${p.index}:sd`, 'down', y > 0.55, now, true);
+    press(`${p.index}:sl`, 'left', x < -0.55, now, true, brand);
+    press(`${p.index}:sr`, 'right', x > 0.55, now, true, brand);
+    press(`${p.index}:su`, 'up', y < -0.55, now, true, brand);
+    press(`${p.index}:sd`, 'down', y > 0.55, now, true, brand);
   }
   if (document.hasFocus()) returning = false;
   snapshot = snap;
