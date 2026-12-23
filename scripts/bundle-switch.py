@@ -67,6 +67,7 @@ def stage(root, repo, workflow, branch, revision, name, exe):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('eden_workflow_commit', help='Reviewed full Couchbox commit SHA')
+    parser.add_argument('--pcsx2', action='store_true', help='Include the official PCSX2 build')
     args = parser.parse_args()
     import re
     if not re.fullmatch('[a-f0-9]{40}', args.eden_workflow_commit):
@@ -76,6 +77,9 @@ def main():
         eden = stage(root, 'couchbox', 'eden-windows.yml', 'switch-platforms', args.eden_workflow_commit, 'Eden', 'eden.exe')
         lichii = stage(root, 'Lichiibox', 'lichiibox.yml', 'lichiibox', LICHII, 'Lichiibox', 'Lichiibox.exe')
         resources = {f'{root.name}/{p.name}/': f'managed-zen2/{p.name}/' for p in (eden, lichii)}
+        if args.pcsx2:
+            from pcsx2_bundle import stage as stage_pcsx2
+            resources.update(stage_pcsx2(root))
         config = root / 'bundle.json'
         config.write_text(json.dumps({'bundle': {'resources': resources}}), encoding='utf8')
         subprocess.run([shutil.which('npm') or 'npm', 'run', 'dist', '--', '--config', str(config)], cwd=ROOT, check=True)

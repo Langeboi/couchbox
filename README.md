@@ -1,6 +1,8 @@
 # Couchbox
 
 [Switch and Switch 2 setup, bundled installer and validation](SWITCH.md)
+[PlayStation 2 setup and Quick Resume](PCSX2.md)
+
 
 A controller-first, full-screen frontend for a Windows PC under the TV. Turn the PC on and Couchbox is what you see: your installed PC games and emulator library on one console-style Home screen.
 

@@ -59,7 +59,7 @@ function mockApi(): CouchboxApi {
     emulators: [
       ['retroarch', 'RetroArch', true], ['dolphin', 'Dolphin', true], ['pcsx2', 'PCSX2', true], ['duckstation', 'DuckStation', true], ['rpcs3', 'RPCS3', true],
       ['ppsspp', 'PPSSPP', true], ['cemu', 'Cemu', false], ['eden', 'Eden', true], ['lichiibox', 'Lichiibox', true],
-    ].map(([id, name, ok]) => ({ id: id as string, name: name as string, path: ok ? `C:\\Emulators\\${name}\\${id}.exe` : null, notes: null, supportsScale: id === 'dolphin', savesOnClose: id === 'retroarch' || id === 'duckstation' })),
+    ].map(([id, name, ok]) => ({ id: id as string, name: name as string, path: ok ? `C:\\Emulators\\${name}\\${id}.exe` : null, notes: null, supportsScale: id === 'dolphin', savesOnClose: id === 'pcsx2' || id === 'retroarch' || id === 'duckstation' })),
     games, sessions: [
       { gameId: 'g0', state: 'suspended', startedAt: now - 3600e3, suspendedAt: now - 20 * 60e3, playedMs: 47 * 60e3, emulator: 'rpcs3' },
       { gameId: 'g6', state: 'suspended', startedAt: now - 7200e3, suspendedAt: now - 2 * 3600e3, playedMs: 25 * 60e3, emulator: 'dolphin' },

@@ -48,6 +48,7 @@ pub static EMULATORS: &[Emulator] = &[
         name: "PCSX2",
         exe: &["PCSX2\\pcsx2-qt.exe", "PCSX2\\pcsx2.exe"],
         args: &["-batch", "-nogui", "-fullscreen", "--", "{rom}"],
+        saves_on_close: true,
         notes: Some("Upscaling is set per game in PCSX2 (right click > Properties > Graphics)."),
         ..BASE
     },

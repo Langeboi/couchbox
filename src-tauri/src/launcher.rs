@@ -75,6 +75,16 @@ fn fixed_emulator(system: &str) -> Option<&'static str> {
     }
 }
 
+fn protected(emulator: &str) -> bool {
+    matches!(emulator, "eden" | "lichiibox" | "pcsx2")
+}
+
+fn selected_emulator<'a>(config: &'a Config, game: &Game, settings: &'a Value) -> &'a str {
+    fixed_emulator(&game.system)
+        .or_else(|| settings["emulator"].as_str().filter(|s| !s.is_empty()))
+        .unwrap_or_else(|| system_emulator(config, &game.system))
+}
+
 /// The emulator that runs a system, after overrides.
 pub fn system_emulator<'a>(config: &'a Config, system: &str) -> &'a str {
     if let Some(id) = fixed_emulator(system) {
@@ -111,6 +121,11 @@ pub fn resolve_emulator(config: &Config, emulator: &Emulator) -> Option<String> 
     #[cfg(all(windows, target_arch = "x86_64"))]
     if matches!(emulator.id, "eden" | "lichiibox") {
         roots.extend(bundled_root());
+    }
+    if emulator.id == "pcsx2" {
+        if let Ok(exe) = std::env::current_exe() {
+            roots.push(exe.with_file_name("managed").to_string_lossy().into_owned());
+        }
     }
     roots.push("C:\\".into());
     roots.extend(["ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(|v| env_dir(v)));
@@ -161,9 +176,7 @@ pub fn build_command(config: &Config, game: &Game, data_dir: &Path, prepare: imp
     static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""[^"]*"|\S+"#).unwrap());
 
     let settings = config.game(&game.id);
-    let id = fixed_emulator(&game.system)
-        .or_else(|| settings["emulator"].as_str().filter(|s| !s.is_empty()))
-        .unwrap_or_else(|| system_emulator(config, &game.system));
+    let id = selected_emulator(config, game, &settings);
     if matches!(id, "eden" | "lichiibox") && fixed_emulator(&game.system) != Some(id) {
         return Err(format!("Invalid emulator for {}.", game.system));
     }
@@ -371,18 +384,19 @@ impl Launcher {
             }
             return Ok(());
         }
-        if let Some(id) = fixed_emulator(&game.system) {
-            // Profile junctions and the emulator's writable NAND belong to one process.
-            if self.sessions.lock().iter().any(|s| s.emulator == id) {
+        let chosen = selected_emulator(config, game, &settings);
+        if protected(chosen) {
+            // Profile junctions, writable NAND and memory cards belong to one process.
+            if self.sessions.lock().iter().any(|s| s.emulator == chosen) {
                 return Err("Close the current game for this system before starting another.".into());
             }
         }
         let slots = config.number("quickResumeSlots", 3).max(1) as usize;
         if config.enabled("quickResume") {
-            let protected = self.sessions.lock().iter()
-                .filter(|s| fixed_emulator(&s.game.system).is_some()).count();
-            if protected >= slots {
-                return Err("Quick Resume is full. Save and close a Switch game to free a slot.".into());
+            let protected_count = self.sessions.lock().iter()
+                .filter(|s| protected(s.emulator)).count();
+            if protected_count >= slots {
+                return Err("Quick Resume is full. Save and close a protected game to free a slot.".into());
             }
         }
         // Only one game runs at a time: put the current one to sleep first.
@@ -395,13 +409,21 @@ impl Launcher {
             if suspended.len() < slots {
                 break;
             }
-            suspended.retain(|s| !matches!(s.emulator, "eden" | "lichiibox"));
+            suspended.retain(|s| !protected(s.emulator));
             let oldest = suspended.iter().min_by_key(|s| s.suspended_at)
-                .ok_or("Save and close a suspended Switch game to free a slot.")?;
+                .ok_or("Save and close a protected game to free a slot.")?;
             self.close(&oldest.game_id);
         }
 
-        let command = build_command(config, game, &self.data_dir, |emulator, exe| self.host.prepare(config, emulator, exe, profile))?;
+        let mut command = build_command(config, game, &self.data_dir, |emulator, exe| self.host.prepare(config, emulator, exe, profile))?;
+        let ps2 = if command.emulator == "pcsx2" {
+            crate::pcsx2::Resume::prepare(
+                &self.data_dir, Path::new(&command.exe), Path::new(&game.file), profile,
+                &mut command.args, config.enabled("quickResume") && settings["resumeFromSave"] != false,
+            )
+        } else {
+            None
+        };
         let device = self.apply_mode(&settings);
         let mut process = Command::new(&command.exe);
         if command.emulator == "lichiibox" {
@@ -420,6 +442,9 @@ impl Launcher {
                 return Err(e.to_string());
             }
         };
+        if let Some(r) = &ps2 {
+            r.started();
+        }
         let token = {
             let mut next = self.turn.lock();
             *next += 1;
@@ -447,7 +472,11 @@ impl Launcher {
         self.host.cover(Phase::Starting, &game.id);
         let me = self.clone();
         std::thread::spawn(move || {
-            let _ = child.wait();
+            if child.wait().is_ok_and(|status| status.success()) {
+                if let Some(r) = ps2 {
+                    r.clean_exit();
+                }
+            }
             me.finish(token);
         });
         let (me, id) = (self.clone(), game.id.clone());
@@ -693,6 +722,19 @@ mod tests {
         }
         fn named(id: &str) -> Game {
             Game { id: id.into(), ..game("gc") }
+        }
+
+        #[test]
+        fn suspended_ps2_game_retains_its_memory_cards_and_slot() {
+            let (_dir, _host, l, mut c) = setup(1);
+            c.0.insert("emulators".into(), json!({"pcsx2": {"path": "/bin/sleep", "args": ["30"]}}));
+            let ps2 = game("ps2");
+            l.launch(&c, &ps2, "p").unwrap();
+            l.suspend(&ps2.id);
+            assert!(l.launch(&c, &Game { id: "other".into(), ..game("ps2") }, "p").is_err());
+            assert!(l.launch(&c, &named("other"), "p").unwrap_err().contains("full"));
+            assert!(l.resume(&ps2.id));
+            l.close_all();
         }
 
         #[test]

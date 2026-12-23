@@ -12,6 +12,7 @@ mod metadata;
 mod nas;
 mod overlay;
 mod pc_session;
+mod pcsx2;
 mod profiles;
 mod saves;
 mod scanner;

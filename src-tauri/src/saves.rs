@@ -44,6 +44,15 @@ fn app_data() -> PathBuf {
     env_dir("APPDATA").map(PathBuf::from).unwrap_or_else(|| home().join("AppData").join("Roaming"))
 }
 
+pub fn pcsx2_root(exe: &Path) -> PathBuf {
+    let d = exe.parent().unwrap_or(Path::new(""));
+    if exists(&d.join("portable.ini")) || exists(&d.join("portable.txt")) {
+        let sub = fs::read_to_string(d.join("portable.txt")).unwrap_or_default();
+        return d.join(sub.trim());
+    }
+    docs().join("PCSX2")
+}
+
 /// Where each emulator keeps its saves. Portable installs (a marker next to the exe) are checked first.
 fn known_dirs(emulator: &str, exe: &Path) -> Vec<SaveDir> {
     let d = exe.parent().unwrap_or(Path::new("")).to_path_buf();
@@ -56,7 +65,7 @@ fn known_dirs(emulator: &str, exe: &Path) -> Vec<SaveDir> {
             &[("GC", &["GC"]), ("Wii", &["Wii"]), ("StateSaves", &["StateSaves"])],
         ),
         "pcsx2" => (
-            if has("portable.ini") || has("portable.txt") { d.clone() } else { docs().join("PCSX2") },
+            pcsx2_root(exe),
             &[("memcards", &["memcards"]), ("sstates", &["sstates"])],
         ),
         "duckstation" => (

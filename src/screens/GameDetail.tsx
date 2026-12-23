@@ -93,7 +93,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
     },
     {
       id: 'resume', label: 'Continue where I left off', value: emu?.savesOnClose ? (s.resumeFromSave === false ? 'Off' : 'On') : 'Not supported',
-      hint: emu?.savesOnClose ? `${emu.name} saves a resume state when the game is closed and loads it next time, even after a restart` : 'Quick Resume still keeps this game in memory while the PC is on',
+      hint: emuId === 'pcsx2' ? 'Enable Save State On Shutdown in PCSX2. A clean exit lets Couchbox resume this game next time.' : emu?.savesOnClose ? `${emu.name} saves a resume state when the game is closed and loads it next time, even after a restart` : 'Quick Resume still keeps this game in memory while the PC is on',
       disabled: !emu?.savesOnClose,
       cycle: emu?.savesOnClose ? () => save({ resumeFromSave: s.resumeFromSave === false }) : undefined,
       press: emu?.savesOnClose ? () => save({ resumeFromSave: s.resumeFromSave === false }) : undefined,
