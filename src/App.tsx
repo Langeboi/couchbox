@@ -1,7 +1,7 @@
 import { Wave } from './components/Wave';
 import { useCallback, useEffect, useState } from 'react';
 import type { AppState, Game, GuideState } from './lib/types';
-import { api } from './lib/api';
+import { api, isPreview } from './lib/api';
 import { useLayer } from './lib/useLayer';
 import { sound } from './lib/sound';
 import { Guide } from './screens/Guide';
@@ -75,7 +75,7 @@ export function App() {
     setCover({ phase: existing ? 'resuming' : 'starting', gameId: g.id });
     const r = await api.launch(g.id).catch(() => ({ ok: false, error: 'Could not contact the launcher.' }));
     if (!r.ok) { setCover(null); toast(r.error || 'Could not start the game', 'error'); }
-    else if (!window.couchbox) setTimeout(() => setCover(null), 2500); // browser preview
+    else if (isPreview) setTimeout(() => setCover(null), 2500); // browser preview
   };
 
   const closeGame = (g: Game) => { api.closeGame(g.id); toast(`Closing ${g.title}…`); };

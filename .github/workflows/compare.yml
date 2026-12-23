@@ -1,0 +1,56 @@
+# Temporary: compares 0.6.0 with this branch on one machine. Removed before merging.
+name: Compare
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: cc6536a9b00280bf2ed9591f1569c660c3d409fb
+          path: old
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: compare-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            compare-
+            windows-
+      - run: npm ci && npm run dist
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: compare-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.run_id }}
+      - run: reg add HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments /v Couchbox.exe /d --remote-debugging-port=9333 /f
+      - run: npm run smoke -- src-tauri/target/release/Couchbox.exe
+        continue-on-error: true
+      - run: npm ci && npm run dist
+        working-directory: old
+      - run: node test/compare.mjs
+      - if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem smoke, compare -Filter *.png -ErrorAction Ignore | % {
+            $i = [Drawing.Image]::FromFile($_.FullName); $s = [Drawing.Bitmap]::new($i, 960, [int](960 * $i.Height / $i.Width))
+            $m = [IO.MemoryStream]::new(); $s.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
+            "PIC $($_.Name) " + [Convert]::ToBase64String($m.ToArray())
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compare
+          path: compare/
+          if-no-files-found: ignore

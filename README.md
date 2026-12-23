@@ -18,7 +18,9 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
 
 ## Install and start
 
-Run `Couchbox-Setup-0.6.0.exe` on Windows x64. This build is unsigned. Close older copies first. It shares configuration, profiles and caches in `%APPDATA%\Couchbox` with earlier builds. Back up that directory before testing.
+Run `Couchbox-Setup-0.7.0.exe` on Windows 10 or 11 x64. It installs for your account only, needs no administrator rights and is unsigned. Couchbox draws its interface with the WebView2 runtime that comes with Windows. The installer fetches it if it is missing.
+
+**Coming from 0.6.0 or older:** close Couchbox, then run the new installer. It removes the old copy and leaves `%APPDATA%\Couchbox` alone, so settings, profiles, play time, artwork and saves carry over. Back up that folder first if you want a way back. Choose your TV once more under **Settings > Couchbox display**, and set any per-screen output overrides again, because screens are now identified differently. The old version cannot update itself to this one.
 
 Couchbox runs fullscreen at sign-in by default on a fresh installer setup. Check **Settings > Start Couchbox when Windows starts** if you used an earlier build. This leaves your Windows account and desktop settings alone. Press any mapped button to skip the boot animation or disable it in Settings. The animation also respects reduced motion.
 
@@ -46,7 +48,8 @@ Sign in to your game launchers and finish any first-run prompts. Couchbox refres
 | --- | --- | --- |
 | Steam | Reads the Steam registry location, libraryfolders.vdf and installed app manifests across libraries. Uses local portrait art when available. | Set the folder containing Steam.exe in Settings if detection fails. Some tools also have manifests. |
 | Epic Games | Reads completed installations from EpicGamesLauncher manifests in ProgramData. | Games without a launch executable in the manifest are skipped. |
-| EA app (experimental) | Looks for Origin Games registry entries with an install directory and uses the EA launch protocol. | Missing or obsolete offer IDs can prevent discovery or launch. For a known offer ID, add an entry like the one below to config.json. |
+| EA app (experimental) | Looks for Origin Games registry entries, and for `__Installer\installerdata.xml` in EA game folders (from Windows' installed programs and the `EA Games` folders). Uses the EA launch protocol. | Missing or obsolete offer IDs can prevent discovery or launch. For a known offer ID, add an entry like the one below to config.json. |
+| Rockstar Games (experimental) | Reads `HKLM\SOFTWARE\WOW6432Node\Rockstar Games` and starts the title's own bootstrapper (for example `PlayGTAV.exe` or `PlayRDR2.exe`), which hands over to the Rockstar Games Launcher. | Only titles with a known bootstrapper are listed. A Rockstar game bought on Steam or Epic appears once, under that store. |
 
 With Couchbox closed, merge this property into `%APPDATA%\Couchbox\config.json`, substituting your actual title, folder and offer ID.
 
@@ -70,7 +73,7 @@ Open a PC game's **Game info** with **□ / X** or **O**, then select **Smart La
 
 #### Controller mouse
 
-The Windows helper looks for an XInput controller first, then a Sony controller exposed by the Windows joystick driver. The first compatible controller handles mouse mode. Support varies by driver and connection. The keyboard button opens the Windows on-screen keyboard. Move and click with the controller to type, then close that keyboard when finished.
+Couchbox looks for an XInput controller first, then a Sony controller exposed by the Windows joystick driver. The first compatible controller handles mouse mode. Support varies by driver and connection. The keyboard button opens the Windows on-screen keyboard. Move and click with the controller to type, then close that keyboard when finished.
 
 | In a recognized launcher | Action |
 | --- | --- |
@@ -91,7 +94,7 @@ Couchbox watches visible windows in the installation folder and recognizes commo
 
 Playtime starts when the game window is detected. A minimized game remains tracked. After the game window disappears, the observer waits six seconds for a replacement window, then returns to Couchbox even if the original launcher remains. A long loading gap, a different installation directory or a custom launcher can defeat detection. The observer never closes a PC game or store.
 
-For development, run `npm test`, `npm run build` and `pwsh -NoProfile -File test/smart-launch.ps1`. The latter runs simulated windows against the C# tracker. Use the [TV checklist](TV-TESTS.md) to verify native behavior.
+For development, run `npm test`. On Windows it also runs the tracker against real test windows. Use the [TV checklist](TV-TESTS.md) to verify native behavior.
 
 
 ### Downloads
@@ -102,7 +105,7 @@ Choose the **down arrow** in the top bar. Up/down moves through the queue and LT
 - Select a Steam transfer and press A to open Steam's Downloads page for controls. Couchbox reads local manifests every two seconds on this page and every 30 seconds in the background. The graph needs two different byte counts. Estimates can lag or jump. Completion requires an observed transfer followed by a fully installed state. Fast downloads between scans can be missed. Notifications wait until you return to Couchbox.
 - Epic and EA download progress is unavailable. The network indicator reports OS connectivity, which does not guarantee internet access.
 
-With Twitch credentials configured, missing titles are sent to IGDB automatically on startup and rescan. Turn off **Automatically fetch missing info and artwork** to use manual lookup. Cached results persist locally. For testing, run `npm test` and `npm run build`, then use [the TV checklist](TV-TESTS.md).
+With Twitch credentials configured, missing titles are sent to IGDB automatically on startup and rescan. Turn off **Automatically fetch missing info and artwork** to use manual lookup. Cached results persist locally. 
 
 ## Controls
 
@@ -123,22 +126,24 @@ With Twitch credentials configured, missing titles are sent to IGDB automaticall
 
 ## Updates from GitHub Releases
 
-Windows installer builds check Langeboi/couchbox for stable updates shortly after startup and every six hours. **Settings > Automatically download Couchbox updates** disables background checks when switched off. To check manually use **Check for updates**. When ready choose **Restart and install update**. Close all games including suspended sessions, finish or cancel artwork downloads and let NAS sync finish first. Portable and development builds require manual updates.
+Windows installer builds check Langeboi/couchbox for stable updates shortly after startup and every six hours. **Settings > Automatically download Couchbox updates** disables background checks when switched off. To check manually use **Check for updates**. When ready choose **Restart and install update**. Close all games including suspended sessions, finish or cancel artwork downloads and let NAS sync finish first. Development builds require manual updates.
 
-The updater needs a published GitHub release newer than the running app. Each release needs the installer, matching `.exe.blockmap` and `latest.yml` at the release root. Never mix files from different builds. The updater verifies SHA-512 from the release metadata. These unsigned builds rely on the security of the GitHub repository and release account.
+The updater needs a published GitHub release newer than the running app. Each release needs the installer and the `latest.json` built with it. Never mix files from different builds. The updater checks the installer against the SHA-512 in `latest.json`. These unsigned builds rely on the security of the GitHub repository and release account.
 
-For maintainers, the Windows workflow prepares a draft release when a stable tag matching the package version is pushed, for example `v0.4.1` for `0.4.1`. Review the assets and test on Windows before publishing. Drafts are invisible to the updater. Every push to `main` and every pull request also runs the Node tests and production build on Linux, plus the Smart Launch tracker tests under Windows PowerShell 5.1 on a Windows runner.
+For maintainers, the Windows workflow prepares a draft release when a stable tag matching the package version is pushed, for example `v0.4.1` for `0.4.1`. Review the assets and test on Windows before publishing. Drafts are invisible to the updater. Every push to `main` and every pull request also runs the tests on Linux and Windows, builds the installer, and plays a stand-in game in the finished app on Windows. The installer is attached to each run as `Couchbox-Setup`.
 
 ## Building from source and adding games
 
-1. Install Node.js 24 and Git, then:
+Couchbox is a Rust program (`src-tauri\`) built with [Tauri](https://tauri.app). The interface is React (`src\`).
+
+1. Install Node.js 24, Git, [Rust](https://rustup.rs) and the Visual Studio C++ Build Tools, then:
    ```powershell
    git clone https://github.com/Langeboi/couchbox
    cd couchbox
    npm ci
    npm run dist
    ```
-   The installer and update assets end up in `release\`. Use `npm run dist:portable` for a standalone build. (For development, `npm run dev` runs it with hot reload.)
+   The installer ends up in `src-tauri\target\release\bundle\nsis\`. (For development, `npm run dev` runs it with hot reload.)
 2. **Games**: put them in `C:\ROMs\<system>`, one folder per system:
 
    `nes snes n64 gb gba nds 3ds gc wii wiiu switch genesis saturn dreamcast arcade ps1 ps2 ps3 psp xbox x360`
@@ -155,7 +160,7 @@ For maintainers, the Windows workflow prepares a draft release when a stable tag
 
 **Advanced: replace the shell.** Couchbox becomes the shell for your user, with no desktop or taskbar behind it:
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\enable-shell-mode.ps1 -Exe "$env:LOCALAPPDATA\Programs\Couchbox\Couchbox.exe"
+powershell -ExecutionPolicy Bypass -File scripts\enable-shell-mode.ps1 -Exe "$env:LOCALAPPDATA\Couchbox\Couchbox.exe"
 ```
 Undo with `scripts\disable-shell-mode.ps1`. In shell mode, "Exit to Windows desktop" only opens an Explorer window, so for a full desktop run the disable script and sign out. Ctrl+Alt+Del > Task Manager always works as an escape hatch.
 
@@ -206,7 +211,7 @@ Command lines can be changed in `%APPDATA%\Couchbox\config.json` under `emulator
 
 ## Where data lives
 
-`%APPDATA%\Couchbox\`: `config.json` (settings and per-game options), `library.json` (scanned games), `metadata.json` + `media\` (IGDB cache), `playtime.json`.
+`%APPDATA%\Couchbox\`: `config.json` (settings and per-game options), `library.json` (scanned games), `metadata.json` + `media\` (IGDB cache), `profiles\` (play time, favorites and saves per profile), `couchbox.log` (what went wrong, if anything did). A settings file that cannot be read is kept as `*.damaged.json`.
 
 ## Preview in a browser
 

@@ -53,3 +53,14 @@ Use a test title with a settings launcher, a windowed game and a game that opens
 5. In a windowed game, open the Guide and select Use controller mouse. Confirm □ / X or Guide > Mark as playing ends the mapping. Return with Options / Menu during launcher mode. Verify the launcher stays open. Check Ctrl+Alt+H as a keyboard fallback.
 6. Try Follow Couchbox, Game default, and individual 4K and 1440p screens. Test borderless fullscreen on a supported windowed game. Check that Windows primary display and desktop resolution remain unchanged.
 7. With the game client signed out, check that sign-in and other required prompts remain accessible. Cancel the launch and verify Home recovery. Check that an elevated dialog is never clicked automatically.
+
+## 0.7.0 Rust version on Windows
+
+Couchbox was rewritten, so repeat the sections above. An automated Windows check covers starting, launching a stand-in game, the Guide, closing, play time and profiles. It has no TV, controller, store clients or real emulators.
+
+1. Install over 0.6.0. Verify one Couchbox remains in Installed apps and the Start menu. Check settings, profiles, play time, favorites, artwork and saves. Choose the TV again and restart to confirm it sticks.
+2. Check that start at sign-in opens the new version once.
+3. Open the Guide with the controller from two real emulators. Verify picture and sound resume after five minutes suspended.
+4. Change volume and switch output between the TV and a headset.
+5. With two profiles, play the same emulator game in each. Verify each keeps its own save and that both survive a NAS sync.
+6. If anything fails, attach `%APPDATA%\Couchbox\couchbox.log`.

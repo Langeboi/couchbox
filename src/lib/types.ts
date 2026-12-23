@@ -143,7 +143,3 @@ export interface CouchboxApi {
   onMetaProgress(cb: (p: { done: number; total: number; game: Game }) => void): Off;
   onToast(cb: (p: { kind: string; text: string }) => void): Off;
 }
-
-declare global {
-  interface Window { couchbox?: CouchboxApi }
-}

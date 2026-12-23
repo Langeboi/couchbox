@@ -1,0 +1,117 @@
+// Runs the built app on Windows with a throwaway data folder and a stand-in
+// emulator, and uses it through the page like a person would:
+//   node test/smoke.mjs path\to\Couchbox.exe
+// Run it as a normal user. As an administrator WebView2 ignores the variable
+// that opens the debugging port; ci.yml shows the policy to set instead.
+import { chromium } from 'playwright-core';
+import { execFileSync, spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const exe = path.resolve(process.argv[2]);
+const out = path.resolve('smoke');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'couchbox-smoke-'));
+const data = path.join(root, 'data');
+const roms = path.join(root, 'roms');
+fs.mkdirSync(out, { recursive: true });
+fs.mkdirSync(data);
+fs.mkdirSync(path.join(roms, 'gc'), { recursive: true });
+fs.writeFileSync(path.join(roms, 'gc', 'Lumen (Europe).iso'), '');
+
+// A full screen window that closes when asked, like an emulator in batch mode.
+const emulator = path.join(root, 'emulator.ps1');
+fs.writeFileSync(emulator, `Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object Windows.Forms.Form
+$f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.BackColor = 'DarkGreen'
+$f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+[Windows.Forms.Application]::Run($f)`);
+fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({
+  romRoot: roms, bootAnimation: false, autoUpdate: false, startOnLogin: false,
+  emulators: { dolphin: {
+    path: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+    args: ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', emulator, '{rom}'],
+  } },
+}));
+
+const started = Date.now();
+const app = spawn(exe, [], {
+  stdio: 'inherit',
+  env: { ...process.env, COUCHBOX_DATA: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' },
+});
+const exited = new Promise(resolve => app.once('exit', resolve));
+const step = text => console.log(`${String(Date.now() - started).padStart(6)} ms  ${text}`);
+const until = async (what, check, ms = 30000) => {
+  for (const end = Date.now() + ms; Date.now() < end;) {
+    const value = await check().catch(() => null);
+    if (value) return value;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  throw Error(`Timed out: ${what}`);
+};
+const screenshot = name => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+[Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('${path.join(out, name)}.png')`]);
+
+try {
+  const browser = await until('web view', () => chromium.connectOverCDP('http://127.0.0.1:9333'));
+  const page = await until('page', async () => browser.contexts()[0].pages()[0]);
+  page.on('console', m => step(`page: ${m.text()}`));
+  page.on('pageerror', e => { step(`page error: ${e.message}`); process.exitCode = 1; });
+  await page.waitForSelector('.app');
+  step('Home is up');
+  const call = (method, ...args) => page.evaluate(([method, args]) => window.__TAURI_INTERNALS__.invoke('call', { method, args }), [method, args]);
+  const session = async () => (await call('state')).sessions[0];
+
+  const state = await until('library scan', async () => { const s = await call('state'); return s.games.length && s; });
+  assert.equal(state.games[0].title, 'Lumen');
+  assert.ok(state.displays[0].width >= 640);
+  await until('the window to fill the screen', () => page.evaluate(() => innerWidth >= screen.width && innerHeight >= screen.height));
+  await until('keyboard focus', () => page.evaluate(() => document.hasFocus()));
+  screenshot('1-home');
+
+  await page.keyboard.press('Enter');
+  await until('game start', async () => (await session())?.state === 'running');
+  await until('loading screen to step aside', async () => !await page.$('.launch-splash'));
+  step('the game is on screen');
+  await new Promise(r => setTimeout(r, 1000));
+  screenshot('2-game');
+
+  await call('guide', 'toggle');
+  assert.equal((await session()).state, 'suspended');
+  await new Promise(r => setTimeout(r, 500));
+  screenshot('3-guide');
+  step('the Guide froze the game');
+  await call('guide', 'back');
+  assert.equal((await session()).state, 'running');
+  step('and back in the game');
+
+  await new Promise(r => setTimeout(r, 10500));
+  await call('closeGame', state.games[0].id);
+  const after = await call('state');
+  assert.equal(after.sessions.length, 0);
+  assert.equal(after.games[0].playtime.sessions, 1);
+  assert.ok(after.games[0].playtime.seconds >= 10);
+  step(`closed, ${after.games[0].playtime.seconds} s of play time recorded`);
+
+  const { state: two } = await call('createProfile', 'Guest');
+  const guest = two.profiles.at(-1).id;
+  const switched = await call('switchProfile', guest);
+  assert.equal(switched.state.games[0].playtime.sessions, 0);
+  await call('power', 'desktop').catch(() => {});
+  assert.equal(await Promise.race([exited, new Promise(r => setTimeout(r, 10000, 'still running'))]), 0);
+  const saved = file => JSON.parse(fs.readFileSync(path.join(data, file), 'utf8'));
+  assert.equal(saved('active-profile.json').active, guest);
+  assert.equal(saved(`profiles/${two.activeProfile}/profile.json`).playtime[state.games[0].id].sessions, 1);
+  step('quit cleanly, everything saved');
+} catch (e) {
+  console.error(e);
+  try { screenshot('failed'); } catch {}
+  process.exitCode = 1;
+} finally {
+  const log = path.join(data, 'couchbox.log');
+  if (fs.existsSync(log)) console.log(fs.readFileSync(log, 'utf8'));
+  app.kill();
+  setTimeout(() => process.exit(), 500);
+}

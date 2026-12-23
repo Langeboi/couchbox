@@ -1,7 +1,7 @@
 # Makes Couchbox the Windows shell for the CURRENT user only, replacing the desktop and taskbar.
 # Other accounts on the PC keep the normal desktop. Undo with disable-shell-mode.ps1.
 #
-#   powershell -ExecutionPolicy Bypass -File enable-shell-mode.ps1 -Exe "C:\Program Files\Couchbox\Couchbox.exe"
+#   powershell -ExecutionPolicy Bypass -File enable-shell-mode.ps1 -Exe "$env:LOCALAPPDATA\Couchbox\Couchbox.exe"
 param([Parameter(Mandatory = $true)][string]$Exe)
 
 if (-not (Test-Path $Exe)) { Write-Error "Couchbox.exe not found at $Exe"; exit 1 }

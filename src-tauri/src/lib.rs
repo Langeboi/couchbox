@@ -1,0 +1,26 @@
+//! Couchbox: a controller-first frontend for a Windows PC under the TV.
+// Parts of the Windows side have no use elsewhere, where the app is only built for testing.
+#![cfg_attr(not(windows), allow(dead_code))]
+
+mod app;
+mod artwork;
+mod commands;
+mod displays;
+mod emulators;
+mod launcher;
+mod metadata;
+mod nas;
+mod pc_session;
+mod profiles;
+mod saves;
+mod scanner;
+mod smart_launch;
+mod store;
+mod stores;
+mod tracker;
+mod updates;
+mod util;
+#[cfg(windows)]
+mod win;
+
+pub use app::run;
