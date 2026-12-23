@@ -89,7 +89,8 @@ jobs:
           set -euo pipefail
           test -s bin/rpcs3.exe
           test -s bin/Qt6Core.dll
-          test -s bin/platforms/qwindows.dll || test -s bin/plugins/platforms/qwindows.dll
+          test -s bin/qt6/plugins/platforms/qwindows.dll
+          echo 1 > bin/couchbox-api-v1.txt
           cp LICENSE ../frontend/integrations/rpcs3/{couchbox.patch,revision} bin/
       - uses: actions/upload-artifact@v4
         with:
@@ -102,3 +103,33 @@ jobs:
             !emulator/bin/*.lib
             !emulator/bin/*.exp
             !emulator/bin/vc_redist.x64.exe
+  installer:
+    needs: build
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: RPCS3-Couchbox-Windows
+          path: src-tauri/rpcs3-build
+      - run: npm ci
+      - run: npm run build
+      - run: npm test -- --test-threads=1
+      - name: Bundle the PS2 and PS3 emulators with Couchbox
+        run: python scripts/pcsx2_bundle.py --rpcs3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Couchbox-PlayStation-Setup
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 7

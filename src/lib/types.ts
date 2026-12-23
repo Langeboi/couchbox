@@ -23,6 +23,7 @@ export interface GameSettings {
   borderless?: boolean;
   displayModes?: Record<number, DisplayMode | null>;
   scale?: number;
+  rpcs3Scale?: number;
   displayMode?: DisplayMode | null;
   extraArgs?: string;
   emulator?: string;

@@ -1,0 +1,2 @@
+*.patch text eol=lf -whitespace
+revision text eol=lf

@@ -76,7 +76,7 @@ fn fixed_emulator(system: &str) -> Option<&'static str> {
 }
 
 fn protected(emulator: &str) -> bool {
-    matches!(emulator, "eden" | "lichiibox" | "pcsx2")
+    matches!(emulator, "eden" | "lichiibox" | "pcsx2" | "rpcs3")
 }
 
 fn selected_emulator<'a>(config: &'a Config, game: &Game, settings: &'a Value) -> &'a str {
@@ -122,7 +122,7 @@ pub fn resolve_emulator(config: &Config, emulator: &Emulator) -> Option<String> 
     if matches!(emulator.id, "eden" | "lichiibox") {
         roots.extend(bundled_root());
     }
-    if emulator.id == "pcsx2" {
+    if matches!(emulator.id, "pcsx2" | "rpcs3") {
         if let Ok(exe) = std::env::current_exe() {
             roots.push(exe.with_file_name("managed").to_string_lossy().into_owned());
         }
@@ -134,18 +134,30 @@ pub fn resolve_emulator(config: &Config, emulator: &Emulator) -> Option<String> 
     roots.iter().flat_map(|root| emulator.exe.iter().map(move |rel| join(root, &native(rel)))).find(|p| Path::new(p).is_file())
 }
 
+fn couchbox_rpcs3(path: &str) -> bool {
+    Path::new(path).with_file_name("couchbox-api-v1.txt").is_file()
+}
+
+fn configure_rpcs3(process: &mut Command, settings: &Value) {
+    process.env("COUCHBOX_RPCS3_SESSION", "1").env_remove("COUCHBOX_RPCS3_SCALE");
+    if let Some(percent @ (100 | 150 | 200 | 250 | 300)) = settings["rpcs3Scale"].as_u64() {
+        process.env("COUCHBOX_RPCS3_SCALE", percent.to_string());
+    }
+}
+
 pub fn emulator_status(config: &Config) -> Vec<EmulatorStatus> {
-    EMULATORS
-        .iter()
-        .map(|e| EmulatorStatus {
+    EMULATORS.iter().map(|e| {
+        let path = resolve_emulator(config, e);
+        let fork = e.id == "rpcs3" && path.as_deref().is_some_and(couchbox_rpcs3);
+        EmulatorStatus {
             id: e.id,
             name: e.name,
-            path: resolve_emulator(config, e),
+            path,
             notes: e.notes,
-            supports_scale: !e.scale_args.is_empty(),
+            supports_scale: fork || !e.scale_args.is_empty(),
             saves_on_close: e.saves_on_close,
-        })
-        .collect()
+        }
+    }).collect()
 }
 
 /// RetroArch reads these extra settings so it saves on close and reloads on launch.
@@ -428,6 +440,8 @@ impl Launcher {
         let mut process = Command::new(&command.exe);
         if command.emulator == "lichiibox" {
             process.env("LICHIIBOX_SESSION", "1");
+        } else if command.emulator == "rpcs3" && couchbox_rpcs3(&command.exe) {
+            configure_rpcs3(&mut process, &settings);
         }
         process.args(&command.args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         if let Some(dir) = Path::new(&command.exe).parent() {
@@ -640,6 +654,25 @@ mod tests {
 
     fn args(c: &Config, g: &Game, dir: &Path) -> Vec<String> {
         build_command(c, g, dir, |_, _| Ok(String::new())).unwrap().args
+    }
+
+    #[test]
+    fn ps3_sessions_are_opt_in_and_preserve_the_boot_path() {
+        let (dir, c) = install(&["RPCS3/rpcs3.exe"], json!({}));
+        let supported = || emulator_status(&c).into_iter().find(|e| e.id == "rpcs3").unwrap().supports_scale;
+        assert!(!supported());
+        std::fs::write(dir.path().join("RPCS3/couchbox-api-v1.txt"), "1").unwrap();
+        assert!(supported());
+        let mut g = game("ps3");
+        g.file = "/PS3/Two words/PS3_GAME/USRDIR/EBOOT.BIN".into();
+        assert_eq!(args(&c, &g, dir.path()), ["--no-gui", "--fullscreen", &g.file]);
+        for (scale, value) in [(0, None), (100, Some("100")), (150, Some("150")), (300, Some("300")), (999, None)] {
+            let mut cmd = Command::new("rpcs3.exe");
+            configure_rpcs3(&mut cmd, &json!({"rpcs3Scale":scale}));
+            let env: std::collections::BTreeMap<_, _> = cmd.get_envs().collect();
+            assert_eq!(env[std::ffi::OsStr::new("COUCHBOX_RPCS3_SESSION")], Some(std::ffi::OsStr::new("1")));
+            assert_eq!(env[std::ffi::OsStr::new("COUCHBOX_RPCS3_SCALE")], value.map(std::ffi::OsStr::new));
+        }
     }
 
     #[test]

@@ -1,4 +1,5 @@
 """Build the optional Couchbox installer with the verified PCSX2 Windows release."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -39,8 +40,21 @@ def stage(root):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--rpcs3', action='store_true', help='Include the clean RPCS3 CI artifact')
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=ROOT / 'src-tauri', prefix='switch-stage-') as tmp:
         folder = Path(tmp)
         config = folder / 'bundle.json'
-        config.write_text(json.dumps({'bundle': {'resources': stage(folder)}}), encoding='utf8')
+        resources = stage(folder)
+        if args.rpcs3:
+            ps3 = ROOT / 'src-tauri/rpcs3-build'
+            for item in ('rpcs3.exe', 'couchbox-api-v1.txt', 'qt6/plugins/platforms/qwindows.dll', 'LICENSE'):
+                if not (ps3 / item).is_file():
+                    raise ValueError(f'Missing RPCS3 component: {item}')
+            for item in ('dev_hdd0', 'dev_hdd1', 'dev_flash', 'savedata', 'config.yml'):
+                if (ps3 / item).exists():
+                    raise ValueError(f'Unexpected RPCS3 user data: {item}')
+            resources['rpcs3-build/'] = 'managed/RPCS3/'
+        config.write_text(json.dumps({'bundle': {'resources': resources}}), encoding='utf8')
         subprocess.run([shutil.which('npm') or 'npm', 'run', 'dist', '--', '--config', str(config)], cwd=ROOT, check=True)

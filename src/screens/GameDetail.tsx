@@ -26,6 +26,7 @@ const ALTERNATIVES: Record<string, string[]> = {
   wii: ['dolphin', 'retroarch'],
 };
 
+const PS3_SCALES = [0, 100, 150, 200, 250, 300];
 const SCALES = [1, 2, 3, 4, 5, 6, 8];
 const scaleLabel = (s: number) => (s === 1 ? 'Native' : `${s}x (${[0, 480, 720, 1080, 1440, 1800, 2160, 0, 2880][s] || s * 480}p)`);
 
@@ -73,7 +74,15 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
         save({ emulator: emuChoices[(i + d + emuChoices.length) % emuChoices.length] });
       } : undefined,
     },
-    {
+    emuId === 'rpcs3' && emu?.supportsScale ? {
+      id: 'scale', label: 'Internal resolution',
+      value: s.rpcs3Scale ? `${s.rpcs3Scale}%` : 'RPCS3 default',
+      hint: 'Applies at next boot. Strict rendering keeps the game’s own setting.',
+      cycle: (d) => {
+        const i = PS3_SCALES.indexOf(s.rpcs3Scale || 0);
+        save({ rpcs3Scale: PS3_SCALES[Math.max(0, Math.min(PS3_SCALES.length - 1, i + d))] });
+      },
+    } : {
       id: 'scale', label: 'Internal resolution', value: emu?.supportsScale ? scaleLabel(s.scale || 1) : 'Set inside the emulator',
       hint: emu?.supportsScale ? 'Rendering resolution inside the emulator' : emu?.notes || `${emu?.name || 'This emulator'} has no command line option for this`,
       disabled: !emu?.supportsScale,

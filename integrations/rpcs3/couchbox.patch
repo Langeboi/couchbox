@@ -1,3 +1,60 @@
+diff --git a/rpcs3/Emu/System.cpp b/rpcs3/Emu/System.cpp
+index 4deb093..ddbd24a 100644
+--- a/rpcs3/Emu/System.cpp
++++ b/rpcs3/Emu/System.cpp
+@@ -355,6 +355,11 @@ static void fixup_settings(const psf::registry* _psf)
+ 	}
+ #endif
+ 
++	if (_psf && Emu.GetCouchboxScale() && !g_cfg.video.strict_rendering_mode)
++	{
++		g_cfg.video.resolution_scale_percent.set(Emu.GetCouchboxScale());
++	}
++
+ 	if (const u32 psf_resolution = _psf ? psf::get_integer(*_psf, "RESOLUTION", 0) : 0)
+ 	{
+ 		const std::map<video_resolution, u32> resolutions
+diff --git a/rpcs3/Emu/System.h b/rpcs3/Emu/System.h
+index dcce97d..b030338 100644
+--- a/rpcs3/Emu/System.h
++++ b/rpcs3/Emu/System.h
+@@ -124,6 +124,7 @@ class Emulator final
+ 	bool m_continuous_mode = false;
+ 	bool m_has_gui = true;
+ 	bool m_headless = false;
++	u32 m_couchbox_scale = 0;
+ 	bool m_add_database_config = false;
+ 
+ 	bool m_state_inspection_savestate = false;
+@@ -425,6 +426,8 @@ public:
+ 	bool HasGui() const { return m_has_gui; }
+ 	void SetHasGui(bool has_gui) { m_has_gui = has_gui; }
+ 
++	u32 GetCouchboxScale() const { return m_couchbox_scale; }
++	void SetCouchboxScale(u32 scale) { m_couchbox_scale = scale; }
+ 	bool IsHeadless() const { return m_headless; }
+ 	void SetHeadless(bool headless) { m_headless = headless; }
+ 
+diff --git a/rpcs3/rpcs3.cpp b/rpcs3/rpcs3.cpp
+index 78154f6..a0b53d9 100644
+--- a/rpcs3/rpcs3.cpp
++++ b/rpcs3/rpcs3.cpp
+@@ -948,6 +948,15 @@ int run_rpcs3(int argc, char** argv)
+ 
+ 	s_no_gui = parser.isSet(arg_no_gui);
+ 
++	if (s_no_gui && qEnvironmentVariable("COUCHBOX_RPCS3_SESSION") == QStringLiteral("1"))
++	{
++		const int scale = qEnvironmentVariableIntValue("COUCHBOX_RPCS3_SCALE");
++		if (scale >= 100 && scale <= 300 && scale % 50 == 0)
++		{
++			Emu.SetCouchboxScale(static_cast<u32>(scale));
++		}
++	}
++
+ 	if (gui_application* gui_app = qobject_cast<gui_application*>(app.data()))
+ 	{
+ 		gui_app->setAttribute(Qt::AA_DontCheckOpenGLContextThreadAffinity);
 diff --git a/rpcs3/rpcs3qt/gui_application.cpp b/rpcs3/rpcs3qt/gui_application.cpp
 index 154c526..8047d78 100644
 --- a/rpcs3/rpcs3qt/gui_application.cpp
