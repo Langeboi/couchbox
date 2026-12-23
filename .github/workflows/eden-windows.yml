@@ -36,10 +36,16 @@ jobs:
         with:
           version: '6.8.3'
           arch: win64_msvc2022_64
-          modules: qtimageformats qtmultimedia
+          modules: qtimageformats qtcharts
           dir: ${{ runner.temp }}
-      - name: Install LLVM
-        run: ./toolchain/tools/windows/install-llvm.ps1
+      - name: Install CMake and Ninja with C++ module support
+        run: python -m pip install cmake==4.5.1 ninja==1.13.0
+      - name: Install LLVM including the module scanner
+        run: |
+          $script = './toolchain/tools/windows/install-llvm.ps1'
+          (Get-Content $script -Raw).Replace("'clang-cl.exe',", "'clang-scan-deps.exe', 'clang-cl.exe',") | Set-Content $script
+          & $script
+          if (!(Test-Path "$env:RUNNER_TEMP/llvm/bin/clang-scan-deps.exe")) { throw 'Missing clang-scan-deps' }
       - name: Install glslang
         run: ./toolchain/tools/windows/install-glslang.ps1
       - name: Configure Zen 2 build

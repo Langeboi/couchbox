@@ -2,6 +2,7 @@ name: Checks
 on:
   push:
     branches: [main, switch-platforms]
+    paths-ignore: [".github/workflows/eden-windows.yml", "**.md"]
   pull_request:
 permissions:
   contents: read
