@@ -57,6 +57,13 @@ const screenshot = name => execFileSync('powershell', ['-NoProfile', '-Command',
 $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
 [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('${path.join(out, name)}.png')`]);
 
+/** Colors on screen, measured from the top left corner of the overlay. */
+const pixels = points => JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+[Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $m = [Math]::Round($b.Width * 0.02)
+$c = foreach ($p in '${points.map(p => p.join()).join(' ')}'.Split(' ')) { $x, $y = $p.Split(','); $q = $i.GetPixel($m + $x, $m + $y); "[$($q.R),$($q.G),$($q.B)]" }
+"[$($c -join ',')]"`]).toString());
+
 try {
   const browser = await until('web view', () => chromium.connectOverCDP('http://127.0.0.1:9333'));
   const page = await until('page', async () => browser.contexts()[0].pages()[0]);
@@ -112,11 +119,23 @@ try {
 $s = New-Object Text.StringBuilder 200; [void][N.W]::GetWindowText([N.W]::GetForegroundWindow(), $s, 200); "$s"`]).toString().trim();
       assert.equal(front, 'Stand-in game', 'the game keeps the focus');
       screenshot(`4-overlay-${style}`);
+      if (style !== 'fps') {
+        // The panel is on screen at its corner, and the game shows right up to its rounded edge.
+        const [edge, panelAt, beside] = pixels([[0, 0], [30, 4], [-6, 20]]);
+        const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+        assert.ok(far(panelAt, beside) > 20, `the panel is visible: ${panelAt} on ${beside}`);
+        assert.ok(far(edge, beside) < 20, `the rest is see-through: ${edge} on ${beside}`);
+      }
       step(`${style} overlay: ${fps} FPS`);
     }
     await call('guide', 'toggle');
+    await page.waitForSelector('.guide');
     for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+    // The page still has the settings from before this test: off, and one step down is FPS only.
+    await page.waitForSelector('.guide-icons .focused[aria-label="Performance overlay"]');
+    await page.keyboard.press('ArrowDown');
     await page.waitForSelector('.perf-preview .perf-fps');
+    assert.equal((await call('state')).config.overlay.style, 'fps');
     await page.keyboard.press('Enter');
     await page.waitForSelector('.perf-setup');
     await new Promise(r => setTimeout(r, 500));
