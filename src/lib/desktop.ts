@@ -29,19 +29,22 @@ export function desktopApi(): CouchboxApi | null {
     return invoke('call', { method, args: plain(args) });
   };
 
+  // The request a window opens with: the main window's state, or the overlay's view.
+  const opening = (method: string) => async () => {
+    const reply = await call(method)();
+    setTimeout(() => {
+      const held = early ?? [];
+      early = null;
+      held.forEach(deliver);
+    });
+    return reply;
+  };
+
   // A TV app has no use for the browser's own menu.
   window.addEventListener('contextmenu', e => e.preventDefault());
 
   return {
-    state: async () => {
-      const state = await call('state')();
-      setTimeout(() => {
-        const held = early ?? [];
-        early = null;
-        held.forEach(deliver);
-      });
-      return state;
-    },
+    state: opening('state'),
     audio: call('audio'),
     guide: call('guide'),
     queue: call('queue'),
@@ -63,7 +66,7 @@ export function desktopApi(): CouchboxApi | null {
     removeProfile: call('removeProfile'),
     switchProfile: call('switchProfile'),
     syncNas: call('syncNas'),
-    overlayView: call('overlayView'),
+    overlayView: opening('overlayView'),
     overlaySize: call('overlaySize'),
     allowFrameTiming: call('allowFrameTiming'),
     onOverlay: on('overlay'),
