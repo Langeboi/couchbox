@@ -1,3 +1,6 @@
+import {ConsoleCenter} from './screens/ConsoleCenter';
+import {monitor} from './lib/console';
+import {dispatch,navigation,type Action} from './lib/input';
 import { Wave } from './components/Wave';
 import { useCallback, useEffect, useState } from 'react';
 import type { AppState, Game, GuideState } from './lib/types';
@@ -21,6 +24,7 @@ export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [guide, setGuide] = useState<GuideState | null>(null);
+  const [panel,setPanel]=useState<string|null>(null);
   const [starting, setStarting] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
   // Loading screen shown above everything while a game starts, resumes or closes.
@@ -32,7 +36,26 @@ export function App() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500);
   }, []);
 
+  useEffect(monitor,[]);
+  useEffect(()=>{
+    const show=(e:Event)=>setPanel((e as CustomEvent<string>).detail);
+    window.addEventListener('console-panel',show);
+    return ()=>window.removeEventListener('console-panel',show);
+  },[]);
+  useEffect(()=>{
+    navigation.threshold=state?.config.deadZone??.55;
+    navigation.leader=state?.config.leader??-1;
+    navigation.swap=(guide?.gameId?state?.config.gameSettings[guide.gameId]?.swapButtons:undefined)??state?.config.swapButtons??false;
+  },[state?.config,guide]);
+  useEffect(()=>api.onRemote(({key,text})=>{
+    if(key==='text'){
+      try{window.dispatchEvent(new CustomEvent('remote-search',{detail:decodeURIComponent(text)}));}catch{/* incomplete encoding */}
+    }else if(key==='power'){
+      if(!guide&&!overlay&&panel===null&&!cover)setOverlay({kind:'power'});
+    }else if(!(key==='confirm' && overlay?.kind==='power'))dispatch(key as Action);
+  }),[guide,overlay,panel,cover]);
   useEffect(() => {
+    const low=new Set<number>();
     const timer = setTimeout(() => setStarting(false), 1850);
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Home' && !e.repeat && !(e.target instanceof HTMLInputElement)) api.guide('toggle');
@@ -46,15 +69,23 @@ export function App() {
     const offs = [
       api.onGuide(g => {
         if (g) setStarting(false);
-        setGuide(g);
+        setPanel(null);setGuide(g);
       }),
       api.onState((s) => setState(s)),
       api.onCover((c) => setCover(c.phase === 'ready' || c.phase === 'done' ? null : c)),
       api.onDisplays(displays => setState(s => s ? { ...s, ...displays } : s)),
       api.onNas((nas) => setState((s) => (s ? { ...s, nas } : s))),
-      api.onPads((pads) => setState((s) => (s ? { ...s, pads } : s))),
+      api.onPads((pads) => {
+        for(const p of pads){
+          if(p.connected && ['low','empty'].includes(p.level)){
+            if(!low.has(p.slot))toast('Controller '+(p.slot+1)+' · low battery');
+            low.add(p.slot);
+          }else low.delete(p.slot);
+        }
+        setState(s=>s?{...s,pads}:s);
+      }),
       api.onSessions((sessions) => setState((s) => (s ? { ...s, sessions } : s))),
-      api.onHome(() => setOverlay(null)),
+      api.onHome(() => {setPanel(null);setOverlay(null);}),
       api.onGameEnded((r) => {
         setState((s) => s ? { ...s, games: s.games.map((g) => (g.id === r.gameId ? r.game : g)) } : s);
         if (r.error) toast(`Could not start the game: ${r.error}`, 'error');
@@ -113,6 +144,7 @@ export function App() {
       {overlay?.kind === 'profiles' && <Profiles state={state} startup={overlay.startup} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
       {overlay?.kind === 'power' && <PowerMenu suspended={state.sessions.length} onClose={() => setOverlay(null)} />}
       {guide && <Guide onState={setState} state={state} guide={guide} />}
+      {panel!==null&&<ConsoleCenter state={state} game={state.games.find(g=>g.id===panel)} guide={!!guide} close={()=>setPanel(null)} update={setState} play={g=>{setOverlay(null);launch(g);}}/>}
       {coverGame && cover && (
         <div className="launch-splash">
           {coverGame.pc && coverGame.hero && <img className="launch-art" src={coverGame.hero} alt="" />}
@@ -134,23 +166,26 @@ export function App() {
 function PowerMenu({ onClose, suspended }: { onClose(): void; suspended: number }) {
   const items = [
     { id: 'sleep', label: 'Sleep' },
+    { id: 'hibernate', label: 'Hibernate' },
     { id: 'restart', label: 'Restart' },
     { id: 'shutdown', label: 'Turn off' },
     { id: 'desktop', label: 'Exit to Windows desktop' },
   ] as const;
   const [i, setI] = useState(0);
+  const [armed,arm]=useState(false);
   useLayer((a) => {
+    if(a!=='confirm')arm(false);
     if (a === 'back' || a === 'menu') { sound.back(); onClose(); }
     else if (a === 'up' && i > 0) { sound.move(); setI(i - 1); }
     else if (a === 'down' && i < items.length - 1) { sound.move(); setI(i + 1); }
-    else if (a === 'confirm') { sound.confirm(); api.power(items[i].id); onClose(); }
+    else if (a === 'confirm') { if(!armed){arm(true);return;} sound.confirm(); api.power(items[i].id); onClose(); }
   });
   return (
     <div className="overlay modal-wrap" {...closeOutside}>
       <div className="modal">
         <h2>Power</h2>
         {suspended > 0 && <p className="muted small">Restart and Turn off close your {suspended} suspended {suspended === 1 ? 'game' : 'games'} first, saving where supported. Sleep keeps them.</p>}
-        {items.map((it, n) => <div key={it.id} {...clickable(() => setI(n))} className={`menu-item ${n === i ? 'focused' : ''}`}>{it.label}</div>)}
+        {items.map((it, n) => <div key={it.id} {...clickable(() => {if(n!==i)arm(false);setI(n);})} className={`menu-item ${n === i ? 'focused' : ''}`}>{n===i&&armed?'Confirm · ':''}{it.label}</div>)}
         <footer className="hints inline"><Hint btn="a" label="Select" /><Hint btn="b" label="Cancel" /></footer>
       </div>
     </div>

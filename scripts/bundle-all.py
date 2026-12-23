@@ -1,4 +1,4 @@
-"""Build and inspect the private, four-emulator Windows installer."""
+"""Build and inspect the private, five-emulator Windows installer."""
 import argparse
 import hashlib
 import json
@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 import pcsx2_bundle
+import cemu_bundle
 
 ROOT = pcsx2_bundle.ROOT
 TAURI = ROOT / 'src-tauri'
@@ -27,6 +28,7 @@ BUILDS = [
 
 def download(cache):
     cache.mkdir(parents=True, exist_ok=True)
+    cemu_bundle.download(cache)
     for repo, artifact, digest, _, _ in BUILDS:
         archive = cache / f'{artifact}.zip'
         with archive.open('wb') as out:
@@ -61,6 +63,7 @@ def stage(root, cache):
             raise ValueError(f'Missing license for {exe}')
         resources[f'{root.name}/{dest.name}/'] = folder + '/'
     resources.update(pcsx2_bundle.stage(root))
+    resources.update(cemu_bundle.stage(root, cache))
     return resources
 
 

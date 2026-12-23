@@ -1,3 +1,4 @@
+import {openConsole} from '../lib/console';
 import { useEffect, useState } from 'react';
 import { Clock, Hint, PadStatus, NavIcon } from '../components/common';
 import { api } from '../lib/api';
@@ -35,6 +36,7 @@ export function Guide({ state, guide, onState }: { state: AppState; guide: Guide
     { id: 'controllers', label: 'Controllers', press: () => setPads(true) },
     { id: 'perf', label: 'Performance overlay', value: STYLES.find(s => s.id === overlay.style)?.name,
       press: () => setSetup(true), step: (d: number) => saveOverlay({ style: step(STYLES, overlay.style, d) }) },
+    {id:'settings',label:game && !game.pc?'Game controls':'Console center',press:()=>openConsole(game?.pc?undefined:game)},
     ...(guide.pc && guide.stage === 'playing' ? [
       { id: 'mouse', label: 'Use controller mouse', value: 'For a missed setup window', press: () => api.guide('assist') },
     ] : []),

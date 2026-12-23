@@ -222,3 +222,23 @@ mod tests {
         assert!(!child.wait().unwrap().success());
     }
 }
+
+pub fn available_mb() -> Option<u64> {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    unsafe { GlobalMemoryStatusEx(&mut m) }.ok()?;
+    Some(m.ullAvailPhys >> 20)
+}
+
+pub fn working_mb(root: u32) -> Option<u64> {
+    use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    let mut bytes = 0u64;
+    for pid in tree(root) {
+        bytes += with(pid, PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, |h| {
+            let mut m = PROCESS_MEMORY_COUNTERS::default();
+            unsafe { K32GetProcessMemoryInfo(h, &mut m, size_of::<PROCESS_MEMORY_COUNTERS>() as u32) }
+                .as_bool().then_some(m.WorkingSetSize as u64)
+        }).flatten().unwrap_or(0);
+    }
+    (bytes > 0).then_some(bytes >> 20)
+}

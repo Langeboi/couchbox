@@ -44,7 +44,7 @@ pub fn keep_awake() {
     });
 }
 
-pub fn sleep() {
+pub fn sleep(hibernate: bool) -> bool {
     let result = unsafe {
         (|| -> windows::core::Result<()> {
             let mut token = HANDLE::default();
@@ -54,12 +54,14 @@ pub fn sleep() {
             let adjusted = AdjustTokenPrivileges(token, false, Some(&privileges), 0, None, None);
             let _ = CloseHandle(token);
             adjusted?;
-            if SetSuspendState(false, false, false) { Ok(()) } else { Err(windows::core::Error::from_thread()) }
+            if SetSuspendState(hibernate, false, false) { Ok(()) } else { Err(windows::core::Error::from_thread()) }
         })()
     };
     if let Err(e) = result {
         log(format!("[power] sleep: {e}"));
+        return false;
     }
+    true
 }
 
 pub fn shut_down(restart: bool) {

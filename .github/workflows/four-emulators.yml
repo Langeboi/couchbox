@@ -1,7 +1,7 @@
-name: Couchbox four-emulator installer
+name: Couchbox five-emulator installer
 on:
   push:
-    branches: [four-emulator-bundle]
+    branches: [console-integration]
     paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:
@@ -37,7 +37,7 @@ jobs:
         run: python -B scripts/bundle-all.py build "$env:RUNNER_TEMP/emulators"
       - uses: actions/upload-artifact@v4
         with:
-          name: Couchbox-Four-Emulators-Windows
+          name: Couchbox-Five-Emulators-Windows
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 7

@@ -1168,3 +1168,24 @@ mod tests {
         assert_eq!(v["playtime"], json!({ "seconds": 0, "lastPlayed": null, "sessions": 0 }));
     }
 }
+
+impl App {
+    pub fn mods(&self, id: &str, action: &str) -> Result<Value> {
+        let _busy = Busy::start(&self.launching).ok_or("Another launch or installation is in progress")?;
+        let (game,config) = {
+            let data=self.data.lock();
+            (data.game(id).ok_or("Unknown game")?,data.config.data.clone())
+        };
+        let emulator=emulators::system(&game.system).ok_or("Unknown system")?.emulator;
+        if self.launcher().list().iter().any(|s| s.emulator==emulator) {
+            return Err("Close this emulator before changing mods".into())
+        }
+        let exe=emulator_status(&config).into_iter().find(|e|e.id==emulator).and_then(|e|e.path).ok_or("Install the emulator first")?;
+        #[cfg(windows)]
+        if crate::win::process::is_running(Path::new(&exe).file_name().and_then(|s|s.to_str()).unwrap_or("")) {
+            return Err("Exit the emulator before changing mods".into())
+        }
+        let settings=config.game(id);
+        crate::mods::manage(emulator,Path::new(&exe),id,settings["titleId"].as_str().unwrap_or(""),action)
+    }
+}

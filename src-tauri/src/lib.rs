@@ -5,10 +5,12 @@
 mod app;
 mod artwork;
 mod commands;
+mod companion;
 mod displays;
 mod emulators;
 mod launcher;
 mod metadata;
+mod mods;
 mod nas;
 mod overlay;
 mod pc_session;

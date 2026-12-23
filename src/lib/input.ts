@@ -107,6 +107,7 @@ function press(key: string, a: Action, down: boolean, now: number, repeat: boole
 let returning = false;
 window.addEventListener('blur', () => { returning = true; });
 let lastSig = '';
+export const navigation = { threshold: .55, swap: false, leader: -1 };
 function poll() {
   const now = performance.now();
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -114,21 +115,21 @@ function poll() {
   for (const p of pads) {
     if (!p) continue;
     snap.push({ index: p.index, id: p.id, buttons: p.buttons.map((b) => b.pressed), axes: [...p.axes], timestamp: p.timestamp });
-    if (!document.hasFocus()) continue;
+    if (!document.hasFocus() || (navigation.leader !== p.index && pads[navigation.leader]?.connected)) continue;
     const brand = padBrand(p.id);
     // Buttons and sticks without an action of their own count as use too.
     const was = snapshot.find((s) => s.index === p.index);
     if (p.buttons.some((b, i) => b.pressed && !was?.buttons[i])
-      || (was && p.axes.some((v, i) => Math.abs(v) > 0.55 && Math.abs(was.axes[i]) <= 0.55))) setDevice(brand);
+      || (was && p.axes.some((v, i) => Math.abs(v) > navigation.threshold && Math.abs(was.axes[i]) <= navigation.threshold))) setDevice(brand);
     for (const [b, a] of BUTTONS) {
       const dir = a === 'up' || a === 'down' || a === 'left' || a === 'right' || a === 'pageUp' || a === 'pageDown';
-      press(`${p.index}:b${b}`, a, !!p.buttons[b]?.pressed, now, dir, brand);
+      press(`${p.index}:b${b}`, a, !!p.buttons[navigation.swap && b < 2 ? 1-b : b]?.pressed, now, dir, brand);
     }
     const [x = 0, y = 0] = p.axes;
-    press(`${p.index}:sl`, 'left', x < -0.55, now, true, brand);
-    press(`${p.index}:sr`, 'right', x > 0.55, now, true, brand);
-    press(`${p.index}:su`, 'up', y < -0.55, now, true, brand);
-    press(`${p.index}:sd`, 'down', y > 0.55, now, true, brand);
+    press(`${p.index}:sl`, 'left', x < -navigation.threshold, now, true, brand);
+    press(`${p.index}:sr`, 'right', x > navigation.threshold, now, true, brand);
+    press(`${p.index}:su`, 'up', y < -navigation.threshold, now, true, brand);
+    press(`${p.index}:sd`, 'down', y > navigation.threshold, now, true, brand);
   }
   if (document.hasFocus()) returning = false;
   snapshot = snap;

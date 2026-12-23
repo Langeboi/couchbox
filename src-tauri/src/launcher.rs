@@ -30,6 +30,8 @@ mod process {
     //! Enough to try the app and run its tests without Windows.
     use std::time::Duration;
 
+    pub fn available_mb() -> Option<u64> { None }
+    pub fn working_mb(_: u32) -> Option<u64> { None }
     fn signal(pid: u32, signal: i32) {
         unsafe { libc::kill(pid as i32, signal) };
     }
@@ -76,7 +78,7 @@ fn fixed_emulator(system: &str) -> Option<&'static str> {
 }
 
 fn protected(emulator: &str) -> bool {
-    matches!(emulator, "eden" | "lichiibox" | "pcsx2" | "rpcs3")
+    matches!(emulator, "eden" | "lichiibox" | "pcsx2" | "rpcs3" | "cemu")
 }
 
 fn selected_emulator<'a>(config: &'a Config, game: &Game, settings: &'a Value) -> &'a str {
@@ -122,7 +124,7 @@ pub fn resolve_emulator(config: &Config, emulator: &Emulator) -> Option<String> 
     if matches!(emulator.id, "eden" | "lichiibox") {
         roots.extend(bundled_root());
     }
-    if matches!(emulator.id, "pcsx2" | "rpcs3") {
+    if matches!(emulator.id, "pcsx2" | "rpcs3" | "cemu") {
         if let Ok(exe) = std::env::current_exe() {
             roots.push(exe.with_file_name("managed").to_string_lossy().into_owned());
         }
@@ -296,6 +298,7 @@ impl Session {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionInfo {
+    pub memory_mb: Option<u64>,
     pub game_id: String,
     pub state: State,
     pub started_at: i64,
@@ -348,6 +351,7 @@ impl Launcher {
 
     pub fn list(&self) -> Vec<SessionInfo> {
         let info = |s: &Session| SessionInfo {
+            memory_mb: process::working_mb(s.pid),
             game_id: s.game.id.clone(),
             state: s.state,
             started_at: s.started_at,
@@ -356,6 +360,10 @@ impl Launcher {
             emulator: s.emulator,
         };
         self.sessions.lock().iter().map(info).collect()
+    }
+
+    pub fn pressure(&self) -> Value {
+        serde_json::json!({"available": process::available_mb(), "sessions": self.list()})
     }
 
     /// The game being played right now.
@@ -404,9 +412,14 @@ impl Launcher {
             }
         }
         let slots = config.number("quickResumeSlots", 3).max(1) as usize;
+        let keep = |id: &str, emu: &str| protected(emu) || config.game(id)["pinned"] == true;
         if config.enabled("quickResume") {
+            let reserve = config.number("reserveMb", 2048).min(16384);
+            if !self.sessions.lock().is_empty() && process::available_mb().is_some_and(|mb| mb < reserve) {
+                return Err("Low available RAM. Save and close a game or lower the Quick Resume reserve.".into());
+            }
             let protected_count = self.sessions.lock().iter()
-                .filter(|s| protected(s.emulator)).count();
+                .filter(|s| keep(&s.game.id, s.emulator)).count();
             if protected_count >= slots {
                 return Err("Quick Resume is full. Save and close a protected game to free a slot.".into());
             }
@@ -421,7 +434,7 @@ impl Launcher {
             if suspended.len() < slots {
                 break;
             }
-            suspended.retain(|s| !protected(s.emulator));
+            suspended.retain(|s| !keep(&s.game_id, s.emulator));
             let oldest = suspended.iter().min_by_key(|s| s.suspended_at)
                 .ok_or("Save and close a protected game to free a slot.")?;
             self.close(&oldest.game_id);
@@ -654,6 +667,15 @@ mod tests {
 
     fn args(c: &Config, g: &Game, dir: &Path) -> Vec<String> {
         build_command(c, g, dir, |_, _| Ok(String::new())).unwrap().args
+    }
+
+    #[test]
+    fn cemu_launches_fullscreen_and_protects_the_mlc() {
+        let (dir, c) = install(&["Cemu/Cemu.exe"], json!({}));
+        let mut g = game("wiiu");
+        g.file = "/roms/A Game.wua".into();
+        assert_eq!(args(&c, &g, dir.path()), ["-f", "-g", "/roms/A Game.wua"]);
+        assert!(protected("cemu"));
     }
 
     #[test]

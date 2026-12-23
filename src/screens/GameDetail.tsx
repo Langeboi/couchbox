@@ -1,3 +1,4 @@
+import {openConsole} from '../lib/console';
 import { SmartLaunch } from './SmartLaunch';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppState, DisplayMode, Game, GameSettings } from '../lib/types';
@@ -81,7 +82,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
       hint: 'Applies at next boot. Strict rendering keeps the game’s own setting.',
       cycle: (d) => {
         const i = PS3_SCALES.indexOf(s.rpcs3Scale || 0);
-        save({ rpcs3Scale: PS3_SCALES[Math.max(0, Math.min(PS3_SCALES.length - 1, i + d))] });
+        save({ performance:'Custom', rpcs3Scale: PS3_SCALES[Math.max(0, Math.min(PS3_SCALES.length - 1, i + d))] });
       },
     } : {
       id: 'scale', label: 'Internal resolution', value: emu?.supportsScale ? scaleLabel(s.scale || 1) : 'Set inside the emulator',
@@ -89,7 +90,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
       disabled: !emu?.supportsScale,
       cycle: emu?.supportsScale ? (d) => {
         const i = SCALES.indexOf(s.scale || 1);
-        save({ scale: SCALES[Math.max(0, Math.min(SCALES.length - 1, i + d))] });
+        save({ performance:'Custom', scale: SCALES[Math.max(0, Math.min(SCALES.length - 1, i + d))] });
       } : undefined,
     },
     {
@@ -98,7 +99,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
       cycle: modeOptions.length > 1 ? (d) => {
         const i = modeOptions.findIndex((m) => modeKey(m) === modeKey(outputMode));
         const n = modeOptions[(i + d + modeOptions.length) % modeOptions.length];
-        save({ displayModes: { ...s.displayModes, [state.activeDisplay]: n } });
+        save({ performance:'Custom', displayModes: { ...s.displayModes, [state.activeDisplay]: n } });
       } : undefined,
     },
     {
@@ -121,6 +122,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
     },
   ];
 
+  if (!game.pc) rows.splice(1,0,{id:'tools',label:'Game controls',value:s.performance || 'Custom',hint:'Performance, mods and Quick Resume',press:()=>{openConsole(game);}});
   if (game.pc) {
     rows.splice(1, 4,
       { id: 'smart', label: 'Smart Launch', value: (s.launcherMode === 'show' ? 'Show launcher' : game.launcherSkip ? 'Skip launcher' : 'Automatic') + '  ›',

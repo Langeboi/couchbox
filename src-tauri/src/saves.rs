@@ -40,7 +40,7 @@ fn docs() -> PathBuf {
     home().join("Documents")
 }
 
-fn app_data() -> PathBuf {
+pub fn app_data() -> PathBuf {
     env_dir("APPDATA").map(PathBuf::from).unwrap_or_else(|| home().join("AppData").join("Roaming"))
 }
 
@@ -83,7 +83,7 @@ fn known_dirs(emulator: &str, exe: &Path) -> Vec<SaveDir> {
         ),
         "rpcs3" => (d.clone(), &[("savedata", &["dev_hdd0", "home", "00000001", "savedata"])]),
         "cemu" => (
-            if has("mlc01") { d.join("mlc01") } else { app_data().join("Cemu").join("mlc01") },
+            if has("portable") { d.join("portable").join("mlc01") } else if has("mlc01") { d.join("mlc01") } else { app_data().join("Cemu").join("mlc01") },
             &[("save", &["usr", "save"])],
         ),
         "ryujinx" => (

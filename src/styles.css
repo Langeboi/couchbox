@@ -558,3 +558,17 @@ body { font-family: 'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif;
 .dl-widget small + small { flex-shrink: 0; }
 .view-carousel .dl-widget, .view-grid .dl-widget { bottom: 6.6rem; }
 .home.searching .dl-widget { opacity: 0; }
+
+.center-panel { z-index: 110; display:flex; gap:5vw; align-items:center; justify-content:center; background:radial-gradient(ellipse at 85% 20%,#263c59,#101521 68%); }
+.center-panel article {width: min(58vw,56rem);}
+.center-panel small {letter-spacing:.14em;color:#9ebfee;}
+.center-panel h1 {font-size:2.55rem;font-weight:350;margin:.6rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.center-list {max-height:46vh;overflow:auto;padding:.45rem;scrollbar-width:thin;}
+.center-list .menu-item {display:flex;justify-content:space-between;gap:1rem;padding:.78rem 1rem;}
+.center-list .menu-item span:first-child {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.center-list .menu-item span+span {opacity:.78;flex-shrink:0;}
+.center-panel p {min-height:2.4em;line-height:1.35;}
+.center-panel aside {width:21vw;text-align:center;}
+.center-panel aside img {width:100%;border-radius:1rem;max-height:56vh;object-fit:contain;}
+.center-panel .warn {color:#ffd29b;}
+.guide-icons:has(> :nth-child(8)){gap:1.25rem;}

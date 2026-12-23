@@ -27,6 +27,10 @@ fn run(app: &Arc<App>, method: &str, args: &[Value]) -> Result<Value> {
             if text(0) == "steam" { open("steam://open/downloads")? } else { app.control_queue(text(0), text(1)) }
             Value::Null
         }
+        "pair" => crate::companion::pair(app, arg(0) == true)?,
+        "mods" => app.mods(text(0),text(1))?,
+        "pressure" => app.launcher().pressure(),
+        "bluetooth" => { open("ms-settings:bluetooth")?; Value::Null },
         "audio" => audio(text(0)),
         "guide" => {
             if ["toggle", "home", "close", "back", "assist", "play"].contains(&text(0)) {
@@ -216,7 +220,17 @@ fn switch_profile(app: &Arc<App>, id: &str, close_games: bool) -> Result<Value> 
 fn power(app: &Arc<App>, action: &str) {
     match action {
         #[cfg(windows)]
-        "sleep" => crate::win::system::sleep(),
+        "sleep" | "hibernate" => {
+            let recent = app.launcher().list().into_iter().filter(|s|s.suspended_at.is_some()).max_by_key(|s|s.suspended_at);
+            let resume = app.data.lock().config.data.is_true(&["wakeResume"]);
+            if crate::win::system::sleep(action == "hibernate") && resume {
+                if let Some(session) = recent {
+                    if app.launcher().list().iter().any(|s|s.game_id == session.game_id && s.started_at == session.started_at) {
+                        app.launch(&session.game_id);
+                    }
+                }
+            }
+        },
         "restart" | "shutdown" => {
             // Close suspended games properly first so emulators save their resume state, then back up to the NAS.
             app.launcher().close_all();

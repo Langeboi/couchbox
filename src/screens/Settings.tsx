@@ -1,3 +1,4 @@
+import {openConsole} from '../lib/console';
 import { useEffect, useRef, useState } from 'react';
 import type { AppState, Config, UpdateState } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
@@ -99,6 +100,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
       run: async () => { const st = await api.syncNas(); toast(st.state === 'ok' ? `Synced: ${st.pushed} up, ${st.pulled} down` : st.error || 'Sync failed', st.state === 'ok' ? 'info' : 'error'); },
     },
     { kind: 'header', label: 'System' },
+    { kind: 'action', id: 'console', label: 'Console center', hint:'Quick Resume, controllers and phone', run:()=>{openConsole();} },
     { kind: 'toggle', id: 'qr', label: 'Quick Resume', value: cfg.quickResume !== false, hint: 'Keep suspended games in memory and continue saved games', save: (v) => saveCfg({ quickResume: v }) },
     { kind: 'action', id: 'qrslots', label: 'Games kept in Quick Resume', hint: `${cfg.quickResumeSlots || 3} (press to change)`, run: () => saveCfg({ quickResumeSlots: ((cfg.quickResumeSlots || 3) % 6) + 1 }) },
     { kind: 'toggle', id: 'login', label: 'Start Couchbox when Windows starts', value: cfg.startOnLogin, save: (v) => saveCfg({ startOnLogin: v }) },

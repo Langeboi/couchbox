@@ -16,6 +16,10 @@ export interface DisplayInfo extends DisplayMode { id: number; name: string; pri
 export interface DisplayState { activeDisplay: number; displays: DisplayInfo[] }
 
 export interface GameSettings {
+  performance?: string;
+  pinned?: boolean;
+  titleId?: string;
+  swapButtons?: boolean;
   launcherMode?: 'auto' | 'show';
   launcherMouse?: boolean;
   steamArgs?: string;
@@ -58,7 +62,7 @@ export interface SystemInfo { id: string; name: string; color: string; emulator:
 export interface EmulatorInfo { id: string; name: string; path: string | null; notes: string | null; supportsScale: boolean; savesOnClose: boolean }
 export interface XPad { slot: number; connected: boolean; battery: string; level: string }
 
-export interface Session { gameId: string; state: 'running' | 'suspended' | 'closing'; startedAt: number; suspendedAt: number | null; playedMs: number; emulator: string }
+export interface Session { memoryMb?: number; gameId: string; state: 'running' | 'suspended' | 'closing'; startedAt: number; suspendedAt: number | null; playedMs: number; emulator: string }
 
 export interface Profile { id: string; name: string; color: string; createdAt: number }
 export interface NasStatus { state: 'off' | 'syncing' | 'ok' | 'offline'; lastSync: number | null; error: string | null; pushed: number; pulled: number }
@@ -87,6 +91,11 @@ export interface Reading {
 export interface OverlayView { settings: OverlaySettings; screen: number; reading: Reading | null }
 
 export interface Config {
+  reserveMb?: number;
+  deadZone?: number;
+  swapButtons?: boolean;
+  leader?: number;
+  wakeResume?: boolean;
   displayId?: number | null;
   overlay: OverlaySettings;
   autoUpdate?: boolean;
@@ -134,6 +143,11 @@ export interface UpdateState {
 }
 
 export interface CouchboxApi {
+  onRemote(cb:(data:{key:string;text:string})=>void):Off;
+  pair(start:boolean):Promise<string|null>;
+  bluetooth():Promise<void>;
+  mods(id:string, action:string):Promise<string>;
+  pressure():Promise<{available:number|null;sessions:Session[]}>;
   audio(action: 'get' | 'up' | 'down' | 'mute' | 'next' | 'prev'): Promise<AudioState | null>;
   guide(action: 'toggle' | 'home' | 'close' | 'back' | 'assist' | 'play'): Promise<void>;
   queue(action: 'toggle' | 'cancel' | 'next' | 'steam', id?: string): Promise<void>;
@@ -152,7 +166,7 @@ export interface CouchboxApi {
   resumeGame(id: string): Promise<unknown>;
   closeGame(id: string): Promise<void>;
   displayModes(): Promise<DisplayMode[]>;
-  power(action: 'sleep' | 'restart' | 'shutdown' | 'desktop'): Promise<void>;
+  power(action: 'hibernate' | 'sleep' | 'restart' | 'shutdown' | 'desktop'): Promise<void>;
   createProfile(name: string): Promise<{ profile: Profile; state: AppState }>;
   updateProfile(id: string, patch: Partial<Profile>): Promise<AppState>;
   removeProfile(id: string): Promise<AppState>;
