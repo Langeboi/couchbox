@@ -534,11 +534,18 @@ impl App {
 
     // ---------- downloads and notices ----------
 
-    pub fn downloads(self: &Arc<Self>) -> Vec<Transfer> {
+    pub fn downloads(self: &Arc<Self>) -> Vec<Value> {
         let mut all = self.poll_steam();
         let batch = self.batch.lock().clone();
         all.extend(batch.map(|b| b.entries()).unwrap_or_default());
-        all
+        let view = |t: Transfer| {
+            let mut view = json!(t);
+            for (key, file) in ["cover", "hero", "logo"].iter().zip(&t.art) {
+                view[key] = file.as_ref().map(|f| media_url("local", f)).into();
+            }
+            view
+        };
+        all.into_iter().map(view).collect()
     }
 
     fn poll_steam(self: &Arc<Self>) -> Vec<Transfer> {
@@ -957,7 +964,8 @@ fn serve_media(app: &App, path: &str) -> tauri::http::Response<Vec<u8>> {
         }
         Some(("local", file)) => {
             let file = decode(file);
-            if !app.data.lock().library.data.games.iter().any(|g| g.owns_art(&file)) {
+            let in_library = app.data.lock().library.data.games.iter().any(|g| g.owns_art(&file));
+            if !in_library && !app.steam.lock().owns_art(&file) {
                 return answer(403, "text/plain", Vec::new());
             }
             file.into()

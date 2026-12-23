@@ -106,7 +106,7 @@ export function App() {
         onNav={(s) => s === 'guide' ? api.guide('toggle') : setOverlay({ kind: s } as Overlay)}
       />
       {detailGame && <GameDetail state={state} game={detailGame} onClose={() => setOverlay(null)} onLaunch={launch} onUpdate={updateGame} toast={toast} />}
-      {overlay?.kind === 'downloads' && <Downloads onClose={() => setOverlay(null)} />}
+      {overlay?.kind === 'downloads' && <Downloads games={state.games} onClose={() => setOverlay(null)} />}
       {overlay?.kind === 'controllers' && <Controllers state={state} onClose={() => setOverlay(null)} />}
       {overlay?.kind === 'settings' && <Settings state={state} onOpenProfiles={() => setOverlay({ kind: 'profiles' })} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
       {overlay?.kind === 'profiles' && <Profiles state={state} startup={overlay.startup} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
