@@ -84,12 +84,34 @@ pub fn system_emulator<'a>(config: &'a Config, system: &str) -> &'a str {
     config.text(&["systems", system, "emulator"]).unwrap_or(base)
 }
 
+// The private bundle has only been targeted at this model. Other machines
+// can still use a manually installed build compatible with their own CPU.
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn bundled_root() -> Option<String> {
+    use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
+    static COMPATIBLE: LazyLock<bool> = LazyLock::new(|| {
+        RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+            .and_then(|key| key.get_value::<String, _>("ProcessorNameString"))
+            .is_ok_and(|brand| brand.contains("Ryzen 7 3700X"))
+            && std::is_x86_feature_detected!("avx2")
+    });
+    if !*COMPATIBLE {
+        return None;
+    }
+    Some(std::env::current_exe().ok()?.parent()?.join("managed-zen2").to_string_lossy().into_owned())
+}
+
 /// Returns the emulator's exe, or None if it isn't installed.
 pub fn resolve_emulator(config: &Config, emulator: &Emulator) -> Option<String> {
     if let Some(path) = config.text(&["emulators", emulator.id, "path"]) {
         return Path::new(path).is_file().then(|| path.to_string());
     }
     let mut roots: Vec<String> = config.text(&["emulatorRoot"]).map(String::from).into_iter().collect();
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    if matches!(emulator.id, "eden" | "lichiibox") {
+        roots.extend(bundled_root());
+    }
     roots.push("C:\\".into());
     roots.extend(["ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(|v| env_dir(v)));
     roots.extend(env_dir("LOCALAPPDATA").map(|d| join(&d, "Programs")));
@@ -355,19 +377,28 @@ impl Launcher {
                 return Err("Close the current game for this system before starting another.".into());
             }
         }
+        let slots = config.number("quickResumeSlots", 3).max(1) as usize;
+        if config.enabled("quickResume") {
+            let protected = self.sessions.lock().iter()
+                .filter(|s| fixed_emulator(&s.game.system).is_some()).count();
+            if protected >= slots {
+                return Err("Quick Resume is full. Save and close a Switch game to free a slot.".into());
+            }
+        }
         // Only one game runs at a time: put the current one to sleep first.
         if let Some(active) = self.active() {
             if config.enabled("quickResume") { self.suspend(&active) } else { self.close(&active) }
         }
         // Keep a limited number of games in memory. The one suspended longest goes first.
-        let slots = config.number("quickResumeSlots", 3).max(1) as usize;
         loop {
             let mut suspended: Vec<_> = self.list().into_iter().filter(|s| s.state == State::Suspended).collect();
             if suspended.len() < slots {
                 break;
             }
-            suspended.sort_by_key(|s| s.suspended_at);
-            self.close(&suspended[0].game_id);
+            suspended.retain(|s| !matches!(s.emulator, "eden" | "lichiibox"));
+            let oldest = suspended.iter().min_by_key(|s| s.suspended_at)
+                .ok_or("Save and close a suspended Switch game to free a slot.")?;
+            self.close(&oldest.game_id);
         }
 
         let command = build_command(config, game, &self.data_dir, |emulator, exe| self.host.prepare(config, emulator, exe, profile))?;
@@ -662,6 +693,26 @@ mod tests {
         }
         fn named(id: &str) -> Game {
             Game { id: id.into(), ..game("gc") }
+        }
+
+        #[test]
+        fn switch_sessions_survive_rotation_and_do_not_share_a_nand() {
+            let (_dir, _host, l, mut c) = setup(2);
+            c.0.insert("emulators".into(), json!({
+                "eden": {"path": "/bin/sleep", "args": ["30"]},
+                "lichiibox": {"path": "/bin/sleep", "args": ["30"]}
+            }));
+            let a = Game { id: "a".into(), ..game("switch") };
+            let b = Game { id: "b".into(), ..game("switch2") };
+            l.launch(&c, &a, "p").unwrap();
+            l.launch(&c, &b, "p").unwrap();
+            assert!(l.launch(&c, &Game { id: "c".into(), ..game("switch") }, "p").is_err());
+            assert!(l.launch(&c, &named("d"), "p").unwrap_err().contains("full"));
+            assert_eq!(l.active().as_deref(), Some("b"));
+            l.launch(&c, &a, "p").unwrap();
+            assert_eq!(l.active().as_deref(), Some("a"));
+            assert_eq!(l.list().len(), 2);
+            l.close_all();
         }
 
         #[test]

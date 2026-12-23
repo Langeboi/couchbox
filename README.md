@@ -1,5 +1,7 @@
 # Couchbox
 
+[Switch and Switch 2 setup, bundled installer and validation](SWITCH.md)
+
 A controller-first, full-screen frontend for a Windows PC under the TV. Turn the PC on and Couchbox is what you see: your installed PC games and emulator library on one console-style Home screen.
 
 - **One library for all your emulators**: RetroArch, Dolphin, PCSX2, DuckStation, RPCS3, PPSSPP, Cemu, Ryujinx / Eden / Citron, Azahar, melonDS, xemu and Xenia Canary.

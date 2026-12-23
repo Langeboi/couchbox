@@ -25,6 +25,7 @@ jobs:
           key: linux-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: linux-
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+      - run: python test/bundle-switch.py
       - run: npm ci
       - run: npm run build
       - run: npm test
