@@ -9,7 +9,7 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
 - **Time played**: tracked per game automatically, with last played and session count.
 - **Cinematic Home** uses background art, a game logo or title, and a horizontal shelf. Press △ or Y to choose Cinematic, Carousel or Grid. Press Up to reach Platforms and filter by emulator system or store.
 - **Guide** lets you change system volume, mute, select a playback device, check controllers and return to a game.
-- **Downloads** tracks Steam progress and estimated throughput, manages the artwork queue and announces completion.
+- **Downloads** shows each game's artwork filling with color as it arrives. A widget on Home shows the current download. It tracks Steam progress and estimated throughput, manages the artwork queue and announces completion.
 - **Sort & search**: sort by name, recently played, most played, rating, year, recently added or system; search with an on-screen keyboard; A to Z jump with LT/RT.
 - **Quick Resume**: hold **Back + Start** (View + Menu, Create + Options) to suspend an emulator in memory and go back to Couchbox. Up to 3 games stay suspended; pick one to continue instantly. RetroArch and DuckStation also save a resume state on close and continue from it next time, even after a reboot.
 - **Profiles**: "Who's playing?" at startup; each profile has its own playtime, favorites and saves.
@@ -110,10 +110,10 @@ For development, run `npm test`. On Windows it also runs the tracker against rea
 
 ### Downloads
 
-Choose the **down arrow** in the top bar. Up/down moves through the queue and LT/RT jumps six places. B returns.
+Choose the **down arrow** in the top bar, or the download widget on Home. The widget appears while something is downloading: go down to the buttons and right past the last one, then press A. Up/down moves through the queue and LT/RT jumps six places. B returns.
 
 - Select the active IGDB batch and press A to pause or resume, or X then A to cancel. Changes take effect after the current game. Select a waiting title and press A to download it next. Completed art stays cached. Future automatic scans can requeue missing titles.
-- Select a Steam transfer and press A to open Steam's Downloads page for controls. Couchbox reads local manifests every two seconds on this page and every 30 seconds in the background. The graph needs two different byte counts. Estimates can lag or jump. Completion requires an observed transfer followed by a fully installed state. Fast downloads between scans can be missed. Notifications wait until you return to Couchbox.
+- Select a Steam transfer and press A to open Steam's Downloads page for controls. Couchbox reads local manifests every two seconds while Home or this page shows a download and every 30 seconds in the background. The graph needs two different byte counts. Estimates can lag or jump. Completion requires an observed transfer followed by a fully installed state. Fast downloads between scans can be missed. Notifications wait until you return to Couchbox.
 - Epic and EA download progress is unavailable. The network indicator reports OS connectivity, which does not guarantee internet access.
 
 With Twitch credentials configured, missing titles are sent to IGDB automatically on startup and rescan. Turn off **Automatically fetch missing info and artwork** to use manual lookup. Cached results persist locally. 

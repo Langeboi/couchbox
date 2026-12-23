@@ -30,7 +30,11 @@ export interface GameSettings {
   resumeFromSave?: boolean;
 }
 
-export interface Transfer { id: string; name: string; phase: string; done: number | null; total: number | null }
+/** Game is the library game it belongs to. A first install isn't in the library, so it brings its own art. */
+export interface Transfer {
+  id: string; game: string; name: string; phase: string; done: number | null; total: number | null;
+  cover: string | null; hero: string | null; logo: string | null;
+}
 
 export interface Game {
   logo?: string | null;

@@ -6,11 +6,13 @@ import { sound } from '../lib/sound';
 import { Clock, Cover, Hint, NavIcon, PadStatus, Stars } from '../components/common';
 import { Keyboard } from '../components/Keyboard';
 import { Avatar } from '../components/Avatar';
+import { DownloadWidget } from '../components/Transfer';
 import { useCoverColor } from '../lib/color';
+import { useDownloads } from '../lib/downloads';
 import { formatAgo, formatElapsed, formatPlaytime } from '../lib/format';
 import { letterOf, searchGames, SORTS, sortGames, type SortKey } from '../lib/library';
 
-type Zone = 'tabs' | 'shelf' | 'actions';
+type Zone = 'tabs' | 'shelf' | 'actions' | 'downloads';
 type View = 'spotlight' | 'carousel' | 'grid';
 interface Tab { id: string; label: string; kind: 'filter' | 'system' | 'nav'; count?: number }
 
@@ -71,6 +73,10 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
   const [idx, setIdx] = useState(0);
   const [selectedId, setSelectedId] = useState<string>();
   const [actionIdx, setActionIdx] = useState(0);
+  const downloads = useDownloads();
+  const downloading = !!downloads.items?.length;
+  // The widget leaves with the last download. Don't leave the focus behind.
+  useEffect(() => { if (zone === 'downloads' && !downloading) setZone('actions'); }, [zone, downloading]);
   useEffect(() => { if (!tabs.some((t) => t.id === shelf)) setShelf('recent'); }, [tabs, shelf]);
 
   const games = useMemo(() => {
@@ -182,6 +188,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
     if (zone === 'actions') {
       if (a === 'left' && actionIdx > 0) { sound.move(); setActionIdx(actionIdx - 1); }
       else if (a === 'right' && actionIdx < actions.length - 1) { sound.move(); setActionIdx(actionIdx + 1); }
+      else if (a === 'right' && downloading) { sound.move(); setZone('downloads'); }
       else if (a === 'up' || a === 'back') { sound.move(); setZone('shelf'); }
       else if (a === 'confirm' && game) {
         const act = actions[Math.min(actionIdx, actions.length - 1)].id;
@@ -190,6 +197,12 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
         else if (act === 'details') { sound.confirm(); onOpen(game); }
         else { sound.confirm(); onToggleFavorite(game); }
       }
+      return;
+    }
+    if (zone === 'downloads') {
+      if (a === 'left') { sound.move(); setZone('actions'); setActionIdx(Math.max(0, actions.length - 1)); }
+      else if (a === 'up' || a === 'back') { sound.move(); setZone('shelf'); }
+      else if (a === 'confirm') { sound.confirm(); onNav('downloads'); }
     }
   }, active && !searching && !menuOpen && !platformsOpen);
 
@@ -295,6 +308,8 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
         {game.playtime.seconds > 0 && <div><small>Time played</small><span>{formatPlaytime(game.playtime.seconds)}</span></div>}
       </aside>}
 
+      <DownloadWidget downloads={downloads} games={state.games} focused={zone === 'downloads'} />
+
       <footer className="hints">
         <div className="connection">
           <PadStatus xpads={state.pads} />
@@ -303,6 +318,7 @@ export function Home({ state, active, onOpen, onLaunch, onCloseGame, onToggleFav
         </div>
         {zone === 'tabs' ? <><Hint btn="a" label="Select" /><Hint btn="b" label="Back" /></>
           : zone === 'actions' ? <><Hint btn="a" label={actions[Math.min(actionIdx, actions.length - 1)]?.label || 'Select'} /><Hint btn="b" label="Back" /></>
+          : zone === 'downloads' ? <><Hint btn="a" label="Open downloads" /><Hint btn="b" label="Back" /></>
           : <><Hint btn="x" label="Game info" /><Hint btn="y" label="Sort & view" /><Hint btn="menu" label="Guide" /></>}
       </footer>
 

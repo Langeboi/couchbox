@@ -205,18 +205,23 @@ fn steam_games(root: &str) -> Vec<Game> {
     out
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Transfer {
     pub id: String,
+    /// The library game this belongs to. A first install isn't in the library yet.
+    pub game: String,
     pub name: String,
     pub phase: &'static str,
     pub done: Option<u64>,
     pub total: Option<u64>,
+    /// Cover, background and logo files from Steam's own cache.
+    #[serde(skip)]
+    pub art: [Option<String>; 3],
 }
 
 const INSTALLED: &str = "Installed";
 
-fn transfer(m: &Manifest) -> Option<Transfer> {
+fn transfer(root: &str, m: &Manifest) -> Option<Transfer> {
     let flags = m.flags();
     let phases = [
         (512, "Paused"), (131_072, "Verifying"), (262_144, "Installing"), (524_288, "Preallocating"),
@@ -225,12 +230,16 @@ fn transfer(m: &Manifest) -> Option<Transfer> {
     let phase = phases.iter().find(|(bit, _)| flags & bit != 0)?.1;
     let number = |key: &str| m.get(key).parse::<u64>().ok();
     let progress = number("bytestodownload").zip(number("bytesdownloaded")).filter(|(total, done)| *total > 0 && done <= total);
+    let app = m.get("appid");
+    let id = format!("steam-{app}");
     Some(Transfer {
-        id: format!("steam-{}", m.get("appid")),
+        game: id.clone(),
+        id,
         name: m.get("name").into(),
         phase,
         total: progress.map(|p| p.0),
         done: progress.map(|p| p.1),
+        art: [("library_600x900", ".jpg"), ("library_hero", ".jpg"), ("logo", ".png")].map(|(stem, ext)| steam_art(root, app, stem, ext)),
     })
 }
 
@@ -240,18 +249,24 @@ fn transfer(m: &Manifest) -> Option<Transfer> {
 #[derive(Default)]
 pub struct SteamMonitor {
     pending: HashSet<String>,
+    art: HashSet<String>,
 }
 
 impl SteamMonitor {
+    /// Artwork of a current transfer, which the page may load.
+    pub fn owns_art(&self, file: &str) -> bool {
+        self.art.contains(file)
+    }
+
     /// Returns (active transfers, names of downloads that just finished).
     pub fn poll(&mut self, root: &str) -> (Vec<Transfer>, Vec<String>) {
         let mut active: Vec<Transfer> = Vec::new();
         let mut finished = Vec::new();
         for m in manifests(root) {
-            let row = transfer(&m).or_else(|| {
+            let row = transfer(root, &m).or_else(|| {
                 let id = format!("steam-{}", m.get("appid"));
                 (m.flags() == 4 && self.pending.contains(&id))
-                    .then(|| Transfer { id, name: m.get("name").into(), phase: INSTALLED, done: None, total: None })
+                    .then(|| Transfer { id, name: m.get("name").into(), phase: INSTALLED, ..Default::default() })
             });
             let Some(row) = row else { continue };
             if row.phase == INSTALLED {
@@ -262,6 +277,7 @@ impl SteamMonitor {
                 active.push(row);
             }
         }
+        self.art = active.iter().flat_map(|t| t.art.iter().flatten().cloned()).collect();
         (active, finished)
     }
 }
@@ -402,11 +418,28 @@ mod tests {
         f.manifest(12, 1048576 + 256, bytes);
         f.manifest(13, 4, bytes);
         let mut monitor = SteamMonitor::default();
-        let expected = Transfer { id: "steam-12".into(), name: "Test Game".into(), phase: "Downloading", total: Some(1000), done: Some(245) };
+        let expected = Transfer { id: "steam-12".into(), game: "steam-12".into(), name: "Test Game".into(), phase: "Downloading", total: Some(1000), done: Some(245), ..Default::default() };
         assert_eq!(monitor.poll(&f.at.steam), (vec![expected], vec![]));
         f.manifest(12, 512 + 256, "");
         let (active, _) = monitor.poll(&f.at.steam);
         assert_eq!((active[0].phase, active[0].done), ("Paused", None));
+    }
+
+    #[test]
+    fn a_first_install_brings_its_own_art() {
+        let f = Fixture::new();
+        let cache = Path::new(&f.at.steam).join("appcache").join("librarycache").join("12");
+        fs::create_dir_all(&cache).unwrap();
+        let cover = text(cache.join("library_600x900.jpg"));
+        fs::write(&cover, "").unwrap();
+        f.manifest(12, 1048576, "");
+        let mut monitor = SteamMonitor::default();
+        let (active, _) = monitor.poll(&f.at.steam);
+        assert_eq!(active[0].art, [Some(cover.clone()), None, None]);
+        assert!(monitor.owns_art(&cover) && !monitor.owns_art("/etc/passwd"));
+        f.manifest(12, 4, "");
+        monitor.poll(&f.at.steam);
+        assert!(!monitor.owns_art(&cover), "only while it is downloading");
     }
 
     #[test]

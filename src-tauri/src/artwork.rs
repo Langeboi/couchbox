@@ -33,9 +33,9 @@ impl ArtworkQueue {
         let s = self.state.lock();
         let Some(next) = s.current.as_ref().or(s.pending.front()).filter(|_| !s.cancelled) else { return Vec::new() };
         let phase = if s.paused { "Paused" } else { "Game info" };
-        let mut out = vec![Transfer { id: "igdb".into(), name: next.name.clone(), phase, done: Some(s.done as u64), total: Some(s.total as u64) }];
+        let mut out = vec![Transfer { id: "igdb".into(), game: next.id.clone(), name: next.name.clone(), phase, done: Some(s.done as u64), total: Some(s.total as u64), ..Default::default() }];
         let waiting = s.pending.iter().skip(usize::from(s.current.is_none()));
-        out.extend(waiting.map(|g| Transfer { id: format!("art-{}", g.id), name: g.name.clone(), phase: "Queued", done: None, total: None }));
+        out.extend(waiting.map(|g| Transfer { id: format!("art-{}", g.id), game: g.id.clone(), name: g.name.clone(), phase: "Queued", ..Default::default() }));
         out
     }
 
