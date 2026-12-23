@@ -15,7 +15,7 @@ A controller-first, full-screen frontend for a Windows PC under the TV. Turn the
 - **Time played**: tracked per game automatically, with last played and session count.
 - **Cinematic Home** uses background art, a game logo or title, and a horizontal shelf. Press △ or Y to choose Cinematic, Carousel or Grid. Press Up to reach Platforms and filter by emulator system or store.
 - **Guide** lets you change system volume, mute, select a playback device, check controllers and return to a game.
-- **Downloads** tracks Steam progress and estimated throughput, manages the artwork queue and announces completion.
+- **Downloads** shows each game's artwork filling with color as it arrives. A widget on Home shows the current download. It tracks Steam progress and estimated throughput, manages the artwork queue and announces completion.
 - **Sort & search**: sort by name, recently played, most played, rating, year, recently added or system; search with an on-screen keyboard; A to Z jump with LT/RT.
 - **Quick Resume**: hold **Back + Start** (View + Menu, Create + Options) to suspend an emulator in memory and go back to Couchbox. Up to 3 games stay suspended; pick one to continue instantly. RetroArch and DuckStation also save a resume state on close and continue from it next time, even after a reboot.
 - **Profiles**: "Who's playing?" at startup; each profile has its own playtime, favorites and saves.
@@ -116,10 +116,10 @@ For development, run `npm test`. On Windows it also runs the tracker against rea
 
 ### Downloads
 
-Choose the **down arrow** in the top bar. Up/down moves through the queue and LT/RT jumps six places. B returns.
+Choose the **down arrow** in the top bar, or the download widget on Home. The widget appears while something is downloading: go down to the buttons and right past the last one, then press A. Up/down moves through the queue and LT/RT jumps six places. B returns.
 
 - Select the active IGDB batch and press A to pause or resume, or X then A to cancel. Changes take effect after the current game. Select a waiting title and press A to download it next. Completed art stays cached. Future automatic scans can requeue missing titles.
-- Select a Steam transfer and press A to open Steam's Downloads page for controls. Couchbox reads local manifests every two seconds on this page and every 30 seconds in the background. The graph needs two different byte counts. Estimates can lag or jump. Completion requires an observed transfer followed by a fully installed state. Fast downloads between scans can be missed. Notifications wait until you return to Couchbox.
+- Select a Steam transfer and press A to open Steam's Downloads page for controls. Couchbox reads local manifests every two seconds while Home or this page shows a download and every 30 seconds in the background. The graph needs two different byte counts. Estimates can lag or jump. Completion requires an observed transfer followed by a fully installed state. Fast downloads between scans can be missed. Notifications wait until you return to Couchbox.
 - Epic and EA download progress is unavailable. The network indicator reports OS connectivity, which does not guarantee internet access.
 
 With Twitch credentials configured, missing titles are sent to IGDB automatically on startup and rescan. Turn off **Automatically fetch missing info and artwork** to use manual lookup. Cached results persist locally. 
@@ -140,6 +140,16 @@ With Twitch credentials configured, missing titles are sent to IGDB automaticall
 | XInput Guide | Ctrl+Alt+G | Toggle Guide from a game |
 | Hold Back + Start | | Return Home from a game |
 | Power icon in the top bar | | Sleep, restart, shut down or exit |
+
+Button prompts follow whatever you used last. Press a controller button and they show that controller's buttons. Press a key or move the mouse and they show keys, and the pointer appears.
+
+Everything also works with a mouse:
+
+- Point at a menu item or button to highlight it, and click to press it.
+- Click a game to select it, then click it again to play. Double-clicking plays it right away.
+- Turn the wheel over the games to move through them, and over the volume in the Guide to change it.
+- Click ‹ or › to step through a setting, and click the button prompts to use them.
+- Right-click to go back, or click next to a panel to close it.
 
 ## Updates from GitHub Releases
 

@@ -39,7 +39,7 @@ Proposed test plan for Windows 11. The physical Windows and controller checks ar
 - **Boot** — verify a new installer setup launches once after sign-in. Turn off startup, reboot and verify the preference persists. Check migration from an existing setup where startup was disabled. Skip the intro with A.
 - **Cinematic** — test a Steam title with cached art, a ROM with sidecar logo and background and a title without images. Navigate rapidly, then confirm the artwork matches the last title.
 - **Guide** — open from a fullscreen emulator, mute and unmute at low volume, switch between the TV and headset, inspect Controllers and return to play. Repeat with a paused PC game. Check that the PC game stays open. Confirm Back + Start still returns Home.
-- **Downloads** — observe Steam bytes and throughput across pause, resume, install and completion. Interrupt a drive connection and check for false completion notices. Pause the artwork batch, prioritize another game, resume, then cancel with confirmation.
+- **Downloads** — start a first install and an update. Check that both show Steam's artwork, that the widget on Home appears within ten seconds, opens this page and leaves when the queue is empty. Observe Steam bytes and throughput across pause, resume, install and completion. Interrupt a drive connection and check for false completion notices. Pause the artwork batch, prioritize another game, resume, then cancel with confirmation.
 - **Updates** — on a test PC install a previous compatible build and publish a newer test release in a test repository configured in the build. Verify download progress and that closing the app alone never installs it. With an emulator suspended verify restart is refused. Finish the game and confirm restart. Verify the upgraded version, settings, library and saves.
 
 ## 0.6.0 Smart Launch on Windows
@@ -75,3 +75,11 @@ An automated Windows check covers the three styles over a stand-in Direct3D 11 g
 4. Check every corner and size on the 4K TV and the 1440p monitor. Verify the game keeps controller, mouse and keyboard input.
 5. Play for ten minutes with the overlay on and off. Watch for lower FPS, stutter or lost variable refresh rate.
 6. Alt+Tab out, open the Guide, and close the game. Verify the overlay disappears each time.
+
+## Button prompts on Windows
+
+1. On Home, alternate between a controller button, a key and the mouse. Verify the prompts change at once each time and the pointer hides while the controller is in use.
+2. Do the same with an Xbox and a PlayStation controller connected together. Verify the prompts match the one pressed last.
+3. Use only the controller to start a game, open and close the Guide, and return Home. Verify the prompts never change to keys by themselves.
+4. With only a mouse, open every icon in the top bar and return with a right click. Select a game, start it with a second click, and return Home.
+5. Rest the pointer on a list, then scroll the list with a controller. Verify the highlight stays with the controller.

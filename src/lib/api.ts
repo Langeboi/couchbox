@@ -1,4 +1,4 @@
-import type { GuideState, AppState, CouchboxApi, Game, OverlayView } from './types';
+import type { GuideState, AppState, CouchboxApi, Game, OverlayView, Transfer } from './types';
 import { desktopApi } from './desktop';
 
 // Preview only. Each original cover occupies one cell of a 4 × 3 atlas.
@@ -96,14 +96,34 @@ function mockApi(): CouchboxApi {
       vramUsed: 6.2 * 1024 ** 3, vramTotal: 12 * 1024 ** 3, ramUsed: 11.4 * 1024 ** 3, ramTotal: 32 * 1024 ** 3,
     } };
   };
+  // Sample downloads: one that moves at an uneven speed, one paused and some artwork.
+  let art = ['g2', 'g3', 'g5', 'g6', 'g7'];
+  let artPaused = false;
+  let bytes = 28.4e9;
+  let at = performance.now();
+  const transfers = (): Transfer[] => {
+    const t = performance.now();
+    bytes = Math.min(48.6e9, bytes + (t - at) * 1000 * (62 + 14 * Math.sin(t / 9000) + 9 * Math.sin(t / 2300)));
+    at = t;
+    const row = (id: string, game: string, phase: string, done: number | null = null, total: number | null = null): Transfer =>
+      ({ id, game, name: games.find(g => g.id === game)!.title, phase, done, total, cover: null, hero: null, logo: null });
+    return [
+      row('steam-1', 'g1', 'Downloading', Math.floor(bytes), 48.6e9), row('steam-4', 'g4', 'Paused', 6.1e9, 17.2e9),
+      ...art.map((g, i) => i ? row('art-' + g, g, 'Queued') : row('igdb', g, artPaused ? 'Paused' : 'Game info', 7, 12)),
+    ];
+  };
   return {
     state: async () => {
       const art = await covers;
       games.forEach((g, i) => { g.cover = art[i] || null; });
       return state;
     },
-    downloads: async () => [],
-    queue: async () => {},
+    downloads: async () => transfers(),
+    queue: async (action, id) => {
+      if (action === 'toggle') artPaused = !artPaused;
+      if (action === 'cancel') art = [];
+      if (action === 'next') art = [art[0], ...art.filter(g => 'art-' + g === id), ...art.slice(1).filter(g => 'art-' + g !== id)];
+    },
     onBatchEnded: noop, onUpdate: noop,
     updates: async () => ({ phase: 'unavailable' }),
     audio: async action => {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AppState, Game, GuideState } from './lib/types';
 import { api, isPreview } from './lib/api';
 import { useLayer } from './lib/useLayer';
+import { clickable, closeOutside } from './lib/mouse';
 import { sound } from './lib/sound';
 import { Guide } from './screens/Guide';
 import { Downloads } from './screens/Downloads';
@@ -84,7 +85,7 @@ export function App() {
 
   useLayer(() => setStarting(false), starting);
   if (!state || starting) return (
-    <div className="boot intro">
+    <div className="boot intro" onClick={() => setStarting(false)}>
       <Wave />
       <div className="brand-mark"><i /><i /><i /></div>
       <div className="boot-word">couchbox</div>
@@ -106,7 +107,7 @@ export function App() {
         onNav={(s) => s === 'guide' ? api.guide('toggle') : setOverlay({ kind: s } as Overlay)}
       />
       {detailGame && <GameDetail state={state} game={detailGame} onClose={() => setOverlay(null)} onLaunch={launch} onUpdate={updateGame} toast={toast} />}
-      {overlay?.kind === 'downloads' && <Downloads onClose={() => setOverlay(null)} />}
+      {overlay?.kind === 'downloads' && <Downloads games={state.games} onClose={() => setOverlay(null)} />}
       {overlay?.kind === 'controllers' && <Controllers state={state} onClose={() => setOverlay(null)} />}
       {overlay?.kind === 'settings' && <Settings state={state} onOpenProfiles={() => setOverlay({ kind: 'profiles' })} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
       {overlay?.kind === 'profiles' && <Profiles state={state} startup={overlay.startup} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
@@ -120,8 +121,8 @@ export function App() {
           <span className="spinner" />
           {cover.phase === 'starting' && <p className="muted small">{coverGame.pc ? 'Hold Back + Start or press Ctrl+Alt+H to return Home.' : 'Hold Back + Start to return to Couchbox.'}</p>}
           {coverGame.pc && coverGame.settings.launcherMouse !== false && <div className="launch-tips">
-            <span>In the launcher</span><Hint btn="a" label="Click" /><Hint btn="b" label="Right click" />
-            <Hint btn="y" label="Keyboard" /><Hint btn="menu" label="Home" />
+            <span>In the launcher</span><Hint btn="a" padOnly label="Click" /><Hint btn="b" padOnly label="Right click" />
+            <Hint btn="y" padOnly label="Keyboard" /><Hint btn="menu" padOnly label="Home" />
           </div>}
         </div>
       )}
@@ -145,11 +146,11 @@ function PowerMenu({ onClose, suspended }: { onClose(): void; suspended: number 
     else if (a === 'confirm') { sound.confirm(); api.power(items[i].id); onClose(); }
   });
   return (
-    <div className="overlay modal-wrap">
+    <div className="overlay modal-wrap" {...closeOutside}>
       <div className="modal">
         <h2>Power</h2>
         {suspended > 0 && <p className="muted small">Restart and Turn off close your {suspended} suspended {suspended === 1 ? 'game' : 'games'} first, saving where supported. Sleep keeps them.</p>}
-        {items.map((it, n) => <div key={it.id} className={`menu-item ${n === i ? 'focused' : ''}`}>{it.label}</div>)}
+        {items.map((it, n) => <div key={it.id} {...clickable(() => setI(n))} className={`menu-item ${n === i ? 'focused' : ''}`}>{it.label}</div>)}
         <footer className="hints inline"><Hint btn="a" label="Select" /><Hint btn="b" label="Cancel" /></footer>
       </div>
     </div>

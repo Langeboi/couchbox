@@ -1,93 +1,77 @@
 import { useEffect, useRef, useState } from 'react';
-import { Hint } from '../components/common';
+import { Hint, NavIcon } from '../components/common';
+import { artOf, FillCover, fillOf, isArtwork } from '../components/Transfer';
 import { api } from '../lib/api';
-import type { Transfer } from '../lib/types';
+import { useCoverColor } from '../lib/color';
+import { type Downloads as Feed, formatBytes, formatLeft, percent, progress, refreshDownloads, speed, type Speed, useDownloads } from '../lib/downloads';
+import type { Game, Transfer } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
+import { closeOutside, wheel } from '../lib/mouse';
 import { sound } from '../lib/sound';
 
-function bytes(n: number) {
-  return n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(1) + ' MB';
-}
-
-type Sample = { at: number; bytes: number };
-type History = Map<string, Sample[]>;
-
-// Keep samples across selection changes. Manifest writes are irregular, so plot
-// elapsed time and use an average over the observed interval for the estimate.
-function sample(old: History, items: Transfer[]) {
-  const now = performance.now();
-  const next: History = new Map();
-  for (const { id, phase, done, total } of items) {
-    if (phase !== 'Downloading' || done === null || !total) continue;
-    const key = id + '/' + total;
-    const history = old.get(key) || [];
-    const last = history.at(-1);
-    const point = { at: now, bytes: done };
-    if (!last || done < last.bytes || now - last.at > 60000) next.set(key, [point]);
-    else if (done !== last.bytes) next.set(key, [...history.slice(-39), point]);
-    else next.set(key, history);
-  }
-  return next;
-}
-
-function Graph({ points, total }: { points: Sample[]; total: number }) {
-  const first = points[0];
-  const last = points.at(-1);
-  if (!last || points.length < 2 || last.bytes >= total)
-    return <p className="muted">Waiting for Steam to report new bytes…</p>;
-  const elapsed = last.at - first.at;
-  const avg = (last.bytes - first.bytes) * 1000 / elapsed;
-  const seconds = Math.ceil((total - last.bytes) / avg);
-  const rates = points.slice(1).map((s, i) => (s.bytes - points[i].bytes) * 1000 / Math.max(1, s.at - points[i].at));
-  const peak = Math.max(...rates);
-  const path = rates.map((r, i) => {
-    const x = (points[i + 1].at - first.at) * 800 / elapsed;
-    return 'V' + (156 - r * 141 / peak) + 'H' + x;
-  }).join(' ');
-  return <div className="graph">
-    <div className="transfer-line">
-      <span>Average <b>{bytes(avg)}/s</b></span>
-      <span>Peak <b>{bytes(peak)}/s</b></span>
-      <span>Estimated <b>{seconds > 60 ? Math.ceil(seconds / 60) + ' min' : seconds + ' sec'} left</b></span>
-    </div>
-    <svg viewBox="0 0 800 160" preserveAspectRatio="none" aria-label="Estimated Steam throughput">
-      <defs><linearGradient id="fill" x2="0" y2="1"><stop stopColor="#86bfff" stopOpacity=".4"/><stop offset="1" stopColor="#86bfff" stopOpacity=".02"/></linearGradient></defs>
-      <path d="M0 16H800M0 63H800M0 110H800M0 157H800" stroke="#ffffff25"/>
-      <path d={'M0 156' + path + 'V156Z'} fill="url(#fill)" />
-      <path d={'M0 156' + path} fill="none" stroke="#86bfff" strokeWidth="3" strokeLinejoin="round"/>
+/** Speed over the time observed. Flat at each sample, so the curve never shows a speed that wasn't seen. */
+function Graph({ value }: { value: Speed }) {
+  const points = [{ at: 0, rate: value.rates[0].rate }, ...value.rates].map(r => ({ x: r.at * 800, y: 154 - r.rate * 138 / value.peak }));
+  const line = points.map(({ x, y }, i) => {
+    if (!i) return `M${x} ${y}`;
+    const from = points[i - 1];
+    const mid = (from.x + x) / 2;
+    return `C${mid} ${from.y} ${mid} ${y} ${x} ${y}`;
+  }).join('');
+  return <div className="dl-graph">
+    <div className="dl-plot"><svg viewBox="0 0 800 160" preserveAspectRatio="none" role="img" aria-label="Estimated download speed">
+      <defs><linearGradient id="dl-fill" x2="0" y2="1"><stop stopColor="var(--tint)" stopOpacity=".42" /><stop offset="1" stopColor="var(--tint)" stopOpacity="0" /></linearGradient></defs>
+      <path d={line + 'V160H0Z'} fill="url(#dl-fill)" />
+      <path d={line} fill="none" stroke="var(--tint)" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
     </svg>
-    <div className="transfer-line muted"><span>{Math.round(elapsed / 1000)} seconds ago</span><span>Latest sample</span></div>
+    <i style={{ top: points.at(-1)!.y / 1.6 + '%' }} /></div>
+    <div className="dl-line"><small>{Math.round(value.span / 1000)} seconds ago</small><small>Latest</small></div>
   </div>;
 }
 
-function Details({ item, history }: { item: Transfer; history: History }) {
+function Details({ item, feed, game }: { item: Transfer; feed: Feed; game?: Game }) {
   const { id, name, phase, done, total } = item;
-  const percent = total && done !== null ? Math.floor(100 * done / total) : null;
-  const queued = phase === 'Queued';
-  return <section className="transfer">
-    <div className="transfer-line">
-      <span>{id.startsWith('steam-') ? 'Steam' : 'Couchbox'} · {phase}</span>
-      {percent !== null && <span>{percent}% {id === 'igdb' ? 'complete' : 'downloaded'}</span>}
+  const [noLogo, setNoLogo] = useState(false);
+  const pct = percent(item);
+  const art = artOf(item, game);
+  const artwork = isArtwork(item);
+  const moving = phase === 'Downloading';
+  const rate = moving ? speed(feed, item) : null;
+  return <section className="dl-now">
+    <div className="dl-top">
+      <FillCover src={art.cover} name={name} fill={fillOf(item)} moving={moving} />
+      <div className="dl-title">
+        <span className="dl-source">{artwork ? 'Artwork' : 'Steam'} · {id === 'igdb' && phase !== 'Paused' ? 'Getting game info' : phase}</span>
+        {art.logo && !noLogo ? <img className="dl-logo" src={art.logo} alt={name} onError={() => setNoLogo(true)} /> : <h2>{name}</h2>}
+        {pct !== null && <div className="dl-percent">{pct}<sup>%</sup></div>}
+        <span className="dl-size">{total && done !== null
+          ? id === 'igdb' ? `${done} of ${total} games` : `${formatBytes(done)} of ${formatBytes(total)}`
+          : phase === 'Queued' ? 'Waiting for its turn' : 'Size not reported'}</span>
+      </div>
     </div>
-    <h2>{name}</h2>
-    {!queued && <div className="track" role="progressbar" aria-label={name} aria-valuenow={percent ?? undefined}>
-      <div className={phase === 'Paused' ? 'paused' : percent === null ? 'indeterminate' : 'moving'} style={{ width: (percent ?? (phase === 'Paused' ? 0 : 30)) + '%' }} />
+    {phase !== 'Queued' && <div className="dl-bar" role="progressbar" aria-label={name} aria-valuenow={pct ?? undefined}>
+      <i className={phase === 'Paused' ? 'paused' : pct === null ? 'waiting' : 'moving'} style={{ width: (progress(item) ?? (phase === 'Paused' ? 0 : 30)) + '%' }} />
     </div>}
-    <div className="muted">{total && done !== null
-      ? id === 'igdb' ? done + ' of ' + total + ' games' : bytes(done) + ' of ' + bytes(total)
-      : queued ? 'Choose Download next to move this game to the front of the artwork queue.' : 'Size unavailable'}</div>
-    {phase === 'Downloading' && total !== null && done !== null && <Graph points={history.get(id + '/' + total) || []} total={total} />}
-    {id === 'igdb' && <p className="muted">Pause or cancel after the current game. Downloaded images stay in your library.</p>}
+    {rate && <>
+      <div className="dl-stats">
+        <span><small>Average speed</small>{formatBytes(rate.average)}/s</span>
+        <span><small>Peak</small>{formatBytes(rate.peak)}/s</span>
+        <span><small>Time left</small>About {formatLeft(rate.seconds)}</span>
+      </div>
+      <Graph value={rate} />
+    </>}
+    {moving && !rate && <p className="dl-note">Waiting for Steam to report new bytes…</p>}
+    {id === 'igdb' && <p className="dl-note">Pause and cancel take effect after the current game. Artwork you already have stays in your library.</p>}
+    {phase === 'Queued' && <p className="dl-note">Choose Download next to move this game to the front of the artwork queue.</p>}
   </section>;
 }
 
-export function Downloads({ onClose }: { onClose(): void }) {
-  const [items, setItems] = useState<Transfer[] | null>(null);
-  const [history, setHistory] = useState<History>(new Map());
+export function Downloads({ games, onClose }: { games: Game[]; onClose(): void }) {
+  const feed = useDownloads();
+  const { items } = feed;
   const [error, setError] = useState('');
   const [selection, select] = useState('');
   const [confirm, setConfirm] = useState(false);
-  const [revision, refresh] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const count = items?.length || 0;
   const index = Math.max(0, items?.findIndex(i => i.id === selection) ?? 0);
@@ -95,24 +79,11 @@ export function Downloads({ onClose }: { onClose(): void }) {
   const start = Math.max(0, index - 6);
   const action = current?.id === 'igdb' ? (current.phase === 'Paused' ? 'Resume' : 'Pause') :
     current?.phase === 'Queued' ? 'Download next' : 'Manage in Steam';
+  const gameOf = (t: Transfer) => games.find(g => g.id === t.game);
+  const art = current && artOf(current, gameOf(current));
+  const backdrop = art?.hero || art?.cover;
+  const color = useCoverColor(art?.cover, '#8b93a3');
 
-  useEffect(() => {
-    let closed = false;
-    let timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      try {
-        const next = await api.downloads();
-        if (!closed) {
-          setItems(next);
-          setHistory(prev => sample(prev, next));
-          setError('');
-        }
-      } catch { if (!closed) setError('Unable to refresh downloads. Retrying…'); }
-      if (!closed) timer = setTimeout(poll, 2000);
-    }
-    poll();
-    return () => { closed = true; clearTimeout(timer); };
-  }, [revision]);
   useEffect(() => {
     list.current?.children[index - start]?.scrollIntoView({ block: 'nearest' });
     setConfirm(false);
@@ -122,8 +93,9 @@ export function Downloads({ onClose }: { onClose(): void }) {
   async function control(cmd: 'toggle' | 'cancel' | 'next' | 'steam') {
     try {
       await api.queue(cmd, current?.id);
+      setError('');
       if (cmd === 'next') select('igdb');
-      refresh(n => n + 1);
+      refreshDownloads();
     } catch { setError('Could not perform this action. Check the launcher.'); }
   }
 
@@ -143,27 +115,38 @@ export function Downloads({ onClose }: { onClose(): void }) {
     } else if (a === 'options' && current?.id === 'igdb') setConfirm(true);
   });
 
-  return <div className="overlay page downloads">
+  const problem = error || (feed.failed ? 'Unable to refresh downloads. Retrying…' : '');
+  return <div className="overlay page downloads" style={{ '--tint': `color-mix(in srgb, ${color} 50%, #eef2f8)` } as React.CSSProperties}>
+    <div className="dl-backdrop" aria-hidden>
+      {backdrop && <img key={backdrop} className={art?.hero ? '' : 'from-cover'} src={backdrop} alt="" onError={e => { e.currentTarget.hidden = true; }} />}
+    </div>
     <h1 className="page-title">Downloads</h1>
-    <p className="muted">Steam and library artwork · Speeds and remaining time are estimates.</p>
-    {error && <p role="alert">{error}</p>}
-    {!items ? <h2>Checking downloads…</h2> :
-      !current ? <div className="empty"><h2>No active downloads reported</h2><p className="muted">Steam updates and Couchbox artwork downloads appear here.</p></div> :
-      <div className="queue-body">
-        <Details key={current.id} item={current} history={history} />
-        <aside>
-          <div className="transfer-line"><span>Queue</span><span>{index + 1} / {count}</span></div>
-          <div className="transfer-list" ref={list}>
-            {items.slice(start, start + 14).map((t, i) =>
-              <div className={'queue-row' + (i + start === index ? ' selected' : '')} key={t.id}>
-                <span>{t.name}</span><small>{t.phase}</small>
-              </div>)}
+    {problem && <p className="dl-problem" role="alert">{problem}</p>}
+    {!items ? !problem && <h2 className="dl-checking">Checking downloads…</h2> :
+      !current ? <div className="dl-empty"><NavIcon id="downloads" /><h2>Nothing is downloading</h2><p>Steam downloads and the artwork Couchbox gets for your games show up here.</p></div> :
+      <div className="dl-body">
+        <Details key={current.id} item={current} feed={feed} game={gameOf(current)} />
+        <aside onWheel={wheel('up', 'down')}>
+          <div className="dl-line dl-queue-head"><span>Queue</span><span>{index + 1} / {count}</span></div>
+          <div className="dl-list" ref={list}>
+            {items.slice(start, start + 14).map((t, i) => {
+              const pct = percent(t);
+              return <div className={'dl-row' + (i + start === index ? ' selected' : '')} key={t.id} data-click="" onClick={() => { sound.move(); select(t.id); }}>
+                <FillCover src={artOf(t, gameOf(t)).cover} name={t.name} fill={fillOf(t)} moving={t.phase === 'Downloading'} />
+                <div>
+                  <span>{t.name}</span>
+                  <small>{isArtwork(t) ? 'Artwork' : 'Steam'} · {t.phase === 'Game info' ? 'Getting game info' : t.phase}</small>
+                </div>
+                {pct !== null && <b>{t.id === 'igdb' ? `${t.done}/${t.total}` : pct + '%'}</b>}
+              </div>;
+            })}
           </div>
         </aside>
       </div>}
-    {confirm && <div className="overlay modal-wrap"><div className="modal"><h2>Cancel artwork queue?</h2>
-      <Hint btn="a" label="Cancel queue" /> <Hint btn="b" label="Keep downloading" /></div></div>}
+    {confirm && <div className="overlay modal-wrap" {...closeOutside}><div className="modal"><h2>Cancel artwork queue?</h2>
+      <div className="hints inline"><Hint btn="a" label="Cancel queue" /><Hint btn="b" label="Keep downloading" /></div></div></div>}
     <footer className="hints">
+      {current?.phase === 'Downloading' && <span className="dl-estimate">Speeds and time left are estimates</span>}
       {current && <Hint btn="a" label={action} />}
       {current?.id === 'igdb' && <Hint btn="x" label="Cancel queue" />}
       <Hint btn="b" label="Back" />

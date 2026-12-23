@@ -2,9 +2,10 @@ import { SmartLaunch } from './SmartLaunch';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppState, DisplayMode, Game, GameSettings } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
+import { clickable } from '../lib/mouse';
 import { sound } from '../lib/sound';
 import { api } from '../lib/api';
-import { Cover, Hint, Stars } from '../components/common';
+import { Choice, Cover, Hint, Stars } from '../components/common';
 import { formatAgo, formatPlaytime } from '../lib/format';
 import { useCoverColor } from '../lib/color';
 
@@ -163,9 +164,9 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
 
           <div className="settings-list">
             {rows.map((r, i) => (
-              <div key={r.id} className={`setting ${i === focus ? 'focused' : ''} ${r.id === 'play' ? 'setting-play' : ''} ${r.disabled ? 'disabled' : ''}`}>
+              <div key={r.id} {...clickable(() => setFocus(i))} className={`setting ${i === focus ? 'focused' : ''} ${r.id === 'play' ? 'setting-play' : ''} ${r.disabled ? 'disabled' : ''}`}>
                 <span className="setting-label">{r.label}</span>
-                {r.value !== undefined && <span className="setting-value">{r.cycle && !r.disabled && r.id !== 'fav' && r.id !== 'resume' ? <>‹ {r.value} ›</> : r.value}</span>}
+                {r.value !== undefined && <span className="setting-value">{r.cycle && !r.disabled && r.id !== 'fav' && r.id !== 'resume' ? <Choice>{r.value}</Choice> : r.value}</span>}
                 {i === focus && r.hint && <span className="setting-hint">{r.hint}</span>}
               </div>
             ))}

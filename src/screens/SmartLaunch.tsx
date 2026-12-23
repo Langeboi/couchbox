@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Hint } from '../components/common';
+import { Choice, Hint } from '../components/common';
 import { Keyboard } from '../components/Keyboard';
 import type { AppState, Game, GameSettings } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
+import { clickable, closeOutside } from '../lib/mouse';
 import { sound } from '../lib/sound';
 
 interface Props {
@@ -61,20 +62,20 @@ export function SmartLaunch({ state, game, save, onClose }: Props) {
       sound.confirm(); rows[focus].run(a === 'left' ? -1 : 1);
     }
   }, draft === null);
-  return <div className="side-panel-wrap smart-launch">
+  return <div className="side-panel-wrap smart-launch" {...closeOutside}>
     <aside className="side-panel">
       <h2>Smart Launch</h2>
       <div className="launch-title">{game.title}</div>
-      {rows.map((r, i) => <div key={r.label} className={'setting' + (i === focus ? ' focused' : '')}>
-        <span>{r.label}</span><span className="launch-choice">{i < 4 && '‹  '}{r.value}{i < 4 && '  ›'}</span>
+      {rows.map((r, i) => <div key={r.label} {...clickable(() => { move(i); if (i !== focus) setError(''); })} className={'setting' + (i === focus ? ' focused' : '')}>
+        <span>{r.label}</span><span className="launch-choice">{i < 4 ? <Choice>{r.value}</Choice> : r.value}</span>
       </div>)}
       <p className="launch-help">{rows[focus].hint}</p>
       {s.launcherMouse !== false && <div className="launch-controls">
         <h3>In the launcher</h3>
         <span>Left stick · Move</span><span>Right stick · Scroll</span>
-        <Hint btn="a" label="Click" /><Hint btn="b" label="Right click" />
-        <Hint btn="y" label="Windows keyboard" /><Hint btn="x" label="Mark as playing" />
-        <Hint btn="menu" label="Return Home" />
+        <Hint btn="a" padOnly label="Click" /><Hint btn="b" padOnly label="Right click" />
+        <Hint btn="y" padOnly label="Windows keyboard" /><Hint btn="x" padOnly label="Mark as playing" />
+        <Hint btn="menu" padOnly label="Return Home" />
       </div>}
       {draft === null && error && <p role="alert">{error}</p>}
       <footer className="hints"><Hint btn="a" label="Change" /><Hint btn="b" label="Back" /></footer>

@@ -3,6 +3,7 @@ import { Clock, Hint, PadStatus, NavIcon } from '../components/common';
 import { api } from '../lib/api';
 import type { AppState, AudioState, GuideState, OverlaySettings, Reading } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
+import { clickable, send, wheel } from '../lib/mouse';
 import { sound } from '../lib/sound';
 import { PerfOverlay, STYLES } from '../components/PerfOverlay';
 import { Controllers } from './Controllers';
@@ -72,7 +73,7 @@ export function Guide({ state, guide, onState }: { state: AppState; guide: Guide
     {preview}
     <aside className={'guide' + (previewing && overlay.style !== 'off' ? ' previewing' : '')}>
       <header><span>Control center</span><PadStatus xpads={state.pads} /><Clock /></header>
-      <section className="guide-dock">
+      <section className="guide-dock" onWheel={row.id === 'volume' ? wheel('up', 'down') : undefined}>
         {game && <div className="guide-game">{game.cover && <img src={game.cover} alt="" />}
           <div><h2>{game.title}</h2><span>{guide.pc ? 'Still running · Pause in the game first' : 'Suspended'}</span></div></div>}
         <div className="guide-selection">
@@ -81,11 +82,11 @@ export function Guide({ state, guide, onState }: { state: AppState; guide: Guide
           {(row.id === 'volume' || row.id === 'output') && audio === null && <p>Windows audio unavailable. Check your playback device.</p>}
         </div>
         <div className="guide-icons">
-          {rows.map((r, i) => <span key={r.id} aria-label={r.label} className={index === i ? 'focused' : ''}>
+          {rows.map((r, i) => <span key={r.id} {...clickable(() => { if (i !== index) setConfirm(false); setIndex(i); })} aria-label={r.label} className={index === i ? 'focused' : ''}>
             <NavIcon id={r.id === 'volume' && audio?.muted ? 'muted' : r.id} />
           </span>)}
         </div>
-        <footer className="hints inline">{row.step && <span>↑ ↓ &nbsp; Adjust</span>}<Hint btn="a" label={row.id === 'volume' && audio ? (audio.muted ? 'Unmute' : 'Mute') : row.id === 'perf' ? 'Customize' : 'Select'} /><Hint btn="b" label="Back" /></footer>
+        <footer className="hints inline">{row.step && <span className="hint"><span className="guide-step" data-click="" onClick={() => send('up')}>↑</span><span className="guide-step" data-click="" onClick={() => send('down')}>↓</span>Adjust</span>}<Hint btn="a" label={row.id === 'volume' && audio ? (audio.muted ? 'Unmute' : 'Mute') : row.id === 'perf' ? 'Customize' : 'Select'} /><Hint btn="b" label="Back" /></footer>
       </section>
     </aside>
   </div>;

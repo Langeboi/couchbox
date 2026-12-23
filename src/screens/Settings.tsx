@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppState, Config, UpdateState } from '../lib/types';
 import { useLayer } from '../lib/useLayer';
+import { clickable } from '../lib/mouse';
 import { sound } from '../lib/sound';
 import { api, isPreview } from '../lib/api';
-import { Hint } from '../components/common';
+import { Choice, Hint } from '../components/common';
 import { STYLES } from '../components/PerfOverlay';
 import { step } from './OverlaySetup';
 
@@ -19,7 +20,7 @@ type Row =
   | { kind: 'header'; label: string }
   | { kind: 'text'; id: string; label: string; value: string; secret?: boolean; placeholder?: string; save(v: string): Promise<void> | void }
   | { kind: 'toggle'; id: string; label: string; value: boolean; hint?: string; save(v: boolean): void }
-  | { kind: 'action'; id: string; label: string; hint?: string; run(): Promise<void> | void }
+  | { kind: 'action'; id: string; label: string; hint?: string; step?(d: number): void; run(): Promise<void> | void }
   | { kind: 'info'; id: string; label: string; value: string; ok?: boolean };
 
 export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Props) {
@@ -56,7 +57,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
 
   const rows: Row[] = [
     { kind: 'header', label: 'Display' },
-    { kind: 'action', id: 'output', label: 'Couchbox display', hint: '‹ ' + label + '  ·  ' + size + ' ›', run: () => choose(1) },
+    { kind: 'action', id: 'output', label: 'Couchbox display', hint: label + '  ·  ' + size, step: choose, run: () => choose(1) },
     { kind: 'info', id: 'screen', label: 'Current output', value: (output?.name || 'Desktop') + '  ·  Native desktop mode' },
     { kind: 'action', id: 'overlay', label: 'Performance overlay', hint: STYLES.find(s => s.id === cfg.overlay.style)?.name + '  ·  Customize in the control center',
       run: () => saveCfg({ overlay: { ...cfg.overlay, style: step(STYLES, cfg.overlay.style, 1) } }) },
@@ -135,7 +136,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
       return;
     }
     if (a === 'back') { sound.back(); onClose(); return; }
-    if (r?.kind === 'action' && r.id === 'output' && (a === 'left' || a === 'right')) { choose(a === 'left' ? -1 : 1); return; }
+    if (r?.kind === 'action' && r.step && (a === 'left' || a === 'right')) { r.step(a === 'left' ? -1 : 1); return; }
     if (a === 'up') move(-1);
     else if (a === 'down') move(1);
     else if (a === 'confirm' || ((a === 'left' || a === 'right') && r.kind === 'toggle')) {
@@ -154,7 +155,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
           if (r.kind === 'header') return <h3 key={'h' + i} className="section">{r.label}</h3>;
           const f = i === focus;
           return (
-            <div key={r.id} className={`setting ${f ? 'focused' : ''}`} onClick={() => setFocus(i)}>
+            <div key={r.id} className={`setting ${f ? 'focused' : ''}`} {...clickable(() => { if (!editing) setFocus(i); })}>
               <span className="setting-label">{r.label}</span>
               {r.kind === 'text' && (
                 <input
@@ -169,7 +170,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
                 />
               )}
               {r.kind === 'toggle' && <span className={`toggle ${r.value ? 'on' : ''}`}><span /></span>}
-              {r.kind === 'action' && <span className="setting-value">{r.hint}</span>}
+              {r.kind === 'action' && <span className="setting-value">{r.step ? <Choice>{r.hint}</Choice> : r.hint}</span>}
               {r.kind === 'info' && <span className="setting-value">{r.value}</span>}
             </div>
           );
