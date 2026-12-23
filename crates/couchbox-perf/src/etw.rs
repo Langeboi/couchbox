@@ -144,7 +144,7 @@ impl Trace {
         logfile.Anonymous2.EventRecordCallback = Some(on_event);
         let consumer = unsafe { OpenTraceW(&mut logfile) };
         if consumer == INVALID_CONSUMER {
-            let error = windows::core::Error::from_win32();
+            let error = windows::core::Error::from_thread();
             return Err(if error.code() == ERROR_ACCESS_DENIED.to_hresult() {
                 FrameTiming::NeedsPermission
             } else {

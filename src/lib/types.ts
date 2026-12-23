@@ -59,8 +59,31 @@ export interface Profile { id: string; name: string; color: string; createdAt: n
 export interface NasStatus { state: 'off' | 'syncing' | 'ok' | 'offline'; lastSync: number | null; error: string | null; pushed: number; pulled: number }
 export interface SaveStatus { id: string; name: string; supported: boolean; note?: string; dirs: { name: string; path: string; state: 'linked' | 'shared' | 'missing' | 'error' }[] }
 
+export type OverlayItem = 'fps' | 'frame' | 'gpu' | 'gpuTemp' | 'cpu' | 'vram' | 'ram' | 'clock';
+export interface OverlaySettings {
+  style: 'off' | 'bar' | 'detailed' | 'fps';
+  position: 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
+  size: 'small' | 'medium' | 'large';
+  show: OverlayItem[];
+}
+/** One performance reading. Anything this PC can't report is null. */
+export interface Reading {
+  timing: 'ready' | 'needsPermission' | 'signOut' | 'failed';
+  frames: { fps: number; frameMs: number; history: number[] } | null;
+  cpu: number | null;
+  gpu: number | null;
+  gpuTempC: number | null;
+  vramUsed: number | null;
+  vramTotal: number | null;
+  ramUsed: number | null;
+  ramTotal: number | null;
+}
+/** Screen is the width in pixels of the screen the game is on. */
+export interface OverlayView { settings: OverlaySettings; screen: number; reading: Reading | null }
+
 export interface Config {
   displayId?: number | null;
+  overlay: OverlaySettings;
   autoUpdate?: boolean;
   bootAnimation?: boolean;
   steamRoot?: string;
@@ -130,6 +153,10 @@ export interface CouchboxApi {
   removeProfile(id: string): Promise<AppState>;
   switchProfile(id: string, closeGames?: boolean): Promise<{ ok: boolean; needsClose?: number; state?: AppState }>;
   syncNas(): Promise<NasStatus>;
+  overlayView(): Promise<OverlayView>;
+  overlaySize(width: number, height: number): Promise<void>;
+  allowFrameTiming(): Promise<boolean>;
+  onOverlay(cb: (v: OverlayView) => void): Off;
   onDisplays(cb: (s: DisplayState) => void): Off;
   onState(cb: (s: AppState) => void): Off;
   onCover(cb: (c: { phase: 'starting' | 'resuming' | 'closing' | 'ready' | 'done'; gameId: string }) => void): Off;

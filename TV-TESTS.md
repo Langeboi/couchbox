@@ -64,3 +64,14 @@ Couchbox was rewritten, so repeat the sections above. An automated Windows check
 4. Change volume and switch output between the TV and a headset.
 5. With two profiles, play the same emulator game in each. Verify each keeps its own save and that both survive a NAS sync.
 6. If anything fails, attach `%APPDATA%\Couchbox\couchbox.log`.
+
+## Performance overlay on Windows
+
+An automated Windows check covers the three styles over a stand-in Direct3D 11 game. It has no graphics card.
+
+1. In the control center choose Allow FPS reading, accept the Windows prompt, sign out and back in. Verify FPS appears.
+2. Turn on Bar in one Direct3D, one Vulkan and one OpenGL emulator, and in a borderless PC game. Compare FPS with the emulator's or Steam's own counter.
+3. Compare GPU load, GPU temperature and VRAM with Task Manager.
+4. Check every corner and size on the 4K TV and the 1440p monitor. Verify the game keeps controller, mouse and keyboard input.
+5. Play for ten minutes with the overlay on and off. Watch for lower FPS, stutter or lost variable refresh rate.
+6. Alt+Tab out, open the Guide, and close the game. Verify the overlay disappears each time.

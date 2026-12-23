@@ -1,4 +1,4 @@
-import type { GuideState, AppState, CouchboxApi, Game } from './types';
+import type { GuideState, AppState, CouchboxApi, Game, OverlayView } from './types';
 import { desktopApi } from './desktop';
 
 // Preview only. Each original cover occupies one cell of a 4 × 3 atlas.
@@ -49,7 +49,7 @@ function mockApi(): CouchboxApi {
     settings: i === 1 ? { scale: 3, favorite: true } : {},
   }));
   const state: AppState = {
-    config: { emulatorRoot: 'C:\\Emulators', romRoot: 'C:\\ROMs', emulators: {}, systems: {}, retroarchCores: '', igdb: { clientId: '', clientSecret: '' }, startOnLogin: true, quitComboMs: 1500, quickResume: true, quickResumeSlots: 3, separateSaves: true, askProfileOnStart: true, nas: { enabled: true, path: '\\\\nas\\games\\couchbox' }, gameSettings: {} },
+    config: { emulatorRoot: 'C:\\Emulators', romRoot: 'C:\\ROMs', emulators: {}, systems: {}, retroarchCores: '', igdb: { clientId: '', clientSecret: '' }, startOnLogin: true, quitComboMs: 1500, quickResume: true, quickResumeSlots: 3, separateSaves: true, askProfileOnStart: true, nas: { enabled: true, path: '\\\\nas\\games\\couchbox' }, overlay: { style: 'off', position: 'topLeft', size: 'medium', show: ['fps', 'gpu', 'cpu', 'ram'] }, gameSettings: {} },
     systems: [
       ['steam', 'Steam', '#66c0f4', ''],
       ['ps1', 'PlayStation', '#7f8a99', 'duckstation'], ['ps2', 'PlayStation 2', '#2c3e8c', 'pcsx2'], ['ps3', 'PlayStation 3', '#1d1d1f', 'rpcs3'], ['psp', 'PSP', '#3a3f47', 'ppsspp'],
@@ -88,6 +88,14 @@ function mockApi(): CouchboxApi {
   let open = false;
   const audio = { index: 0, names: ['Living room TV', 'Headphones'], volume: 35, muted: false };
   const noop = () => () => {};
+  // Sample readings: a steady 60 FPS with a stutter now and then.
+  const overlayView = (): OverlayView => {
+    const history = Array.from({ length: 120 }, (_, i) => 16.7 + Math.random() - 0.5 + (i % 47 === 20 ? 5 : 0));
+    return { settings: state.config.overlay, screen: innerWidth * devicePixelRatio, reading: {
+      timing: 'ready', frames: { fps: 60, frameMs: 16.7, history }, cpu: 38, gpu: 71, gpuTempC: 64,
+      vramUsed: 6.2 * 1024 ** 3, vramTotal: 12 * 1024 ** 3, ramUsed: 11.4 * 1024 ** 3, ramTotal: 32 * 1024 ** 3,
+    } };
+  };
   return {
     state: async () => {
       const art = await covers;
@@ -122,6 +130,8 @@ function mockApi(): CouchboxApi {
     removeProfile: async (id) => { state.profiles = state.profiles.filter((p) => p.id !== id); return { ...state }; },
     switchProfile: async (id) => { state.activeProfile = id; return { ok: true, state: { ...state } }; },
     syncNas: async () => state.nas,
+    overlayView: async () => overlayView(), overlaySize: async () => {}, allowFrameTiming: async () => true,
+    onOverlay: cb => { const t = setInterval(() => { if (state.config.overlay.style !== 'off') cb(overlayView()); }, 500); return () => clearInterval(t); },
     onDisplays: noop, onPads: noop, onState: noop, onCover: noop, onNas: noop, onSessions: noop, onHome: noop, onGameStarted: noop, onGameEnded: noop, onMetaProgress: noop, onToast: noop,
   };
 }

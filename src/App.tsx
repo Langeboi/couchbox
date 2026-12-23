@@ -111,7 +111,7 @@ export function App() {
       {overlay?.kind === 'settings' && <Settings state={state} onOpenProfiles={() => setOverlay({ kind: 'profiles' })} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
       {overlay?.kind === 'profiles' && <Profiles state={state} startup={overlay.startup} onState={setState} onClose={() => setOverlay(null)} toast={toast} />}
       {overlay?.kind === 'power' && <PowerMenu suspended={state.sessions.length} onClose={() => setOverlay(null)} />}
-      {guide && <Guide state={state} guide={guide} />}
+      {guide && <Guide onState={setState} state={state} guide={guide} />}
       {coverGame && cover && (
         <div className="launch-splash">
           {coverGame.pc && coverGame.hero && <img className="launch-art" src={coverGame.hero} alt="" />}

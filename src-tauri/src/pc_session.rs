@@ -14,6 +14,8 @@ use std::time::Duration;
 
 pub enum Event {
     Stage(Stage),
+    /// The process that draws the game.
+    Game(u32),
     /// Menu was pressed while the pad controlled the mouse.
     Home,
     /// The watcher stopped. An error means it could not do its work.
@@ -56,6 +58,7 @@ struct Current {
     game: Game,
     profile: String,
     stage: Stage,
+    pid: Option<u32>,
     visible: bool,
     started_at: Option<i64>,
     commands: Option<Sender<Command>>,
@@ -82,6 +85,11 @@ impl PcSession {
         self.current.lock().as_ref().map(|c| (c.game.id.clone(), c.stage))
     }
 
+    /// The game's process, while it is being played.
+    pub fn pid(&self) -> Option<u32> {
+        self.current.lock().as_ref().filter(|c| c.stage == Stage::Playing).and_then(|c| c.pid)
+    }
+
     fn with<R>(&self, token: u64, f: impl FnOnce(&mut Current) -> R) -> Option<R> {
         self.current.lock().as_mut().filter(|c| c.token == token).map(f)
     }
@@ -99,6 +107,7 @@ impl PcSession {
                 game: game.clone(),
                 profile: profile.into(),
                 stage: Stage::Starting,
+                pid: None,
                 visible: false,
                 started_at: None,
                 commands: None,
@@ -160,6 +169,9 @@ impl PcSession {
             Event::Closed(Ok(())) => {
                 let Some(started) = self.with(token, |c| c.started_at.is_some()) else { return };
                 self.finish(token, (!started).then(|| "No game window detected. Check the launcher and sign in.".into()));
+            }
+            Event::Game(pid) => {
+                self.with(token, |c| c.pid = Some(pid));
             }
             Event::Stage(stage) => {
                 let changed = self.with(token, |c| {
@@ -320,7 +332,10 @@ mod tests {
         }
         assert_eq!(h.events(), ["Starting", "Ready", "Starting", "Ready"]);
         std::thread::sleep(Duration::from_millis(30));
+        h.send(Event::Game(42));
+        assert_eq!(h.pc.pid(), Some(42));
         h.send(Event::Stage(Stage::Launcher)); // corrected from the Guide
+        assert_eq!(h.pc.pid(), None, "a launcher is not the game");
         h.send(Event::Home);
         h.send(Event::Stage(Stage::Playing));
         assert_eq!(h.events()[4..], ["exit", "home"]);

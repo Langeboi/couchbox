@@ -89,6 +89,8 @@ pub fn default_config() -> Value {
         "saveDirs": {},
         // Save sync with a NAS or any shared folder, e.g. \\nas\games\couchbox
         "nas": { "enabled": false, "path": "" },
+        // Performance overlay. Style: off, bar, detailed or fps. "show" lists what the bar contains.
+        "overlay": { "style": "off", "position": "topLeft", "size": "medium", "show": ["fps", "gpu", "cpu", "ram"] },
         // Per-game settings keyed by game id.
         "gameSettings": {},
     })
@@ -109,7 +111,7 @@ impl Config {
     /// Fills in nested defaults that a shallow merge leaves out.
     pub fn complete(&mut self) {
         let defaults = default_config();
-        for key in ["igdb", "nas", "emulators", "systems", "saveDirs", "gameSettings"] {
+        for key in ["igdb", "nas", "overlay", "emulators", "systems", "saveDirs", "gameSettings"] {
             let mut value = defaults[key].clone();
             if let (Some(target), Some(Value::Object(saved))) = (value.as_object_mut(), self.0.get(key)) {
                 for (k, v) in saved {

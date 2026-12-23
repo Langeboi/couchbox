@@ -10,6 +10,7 @@ mod emulators;
 mod launcher;
 mod metadata;
 mod nas;
+mod overlay;
 mod pc_session;
 mod profiles;
 mod saves;

@@ -58,7 +58,7 @@ fn created(pid: u32) -> Option<u64> {
 /// A process and everything it started. Windows reuses process ids, so a child
 /// only counts if it is younger than its parent. Otherwise an unrelated program
 /// could be frozen along with the game.
-fn tree(root: u32) -> Vec<u32> {
+pub fn tree(root: u32) -> Vec<u32> {
     let all = all();
     let mut found = vec![(root, created(root).unwrap_or(0))];
     let mut i = 0;

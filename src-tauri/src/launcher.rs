@@ -300,6 +300,10 @@ impl Launcher {
         self.sessions.lock().iter().find(|s| s.state == State::Running).map(|s| s.game.id.clone())
     }
 
+    pub fn active_pid(&self) -> Option<u32> {
+        self.sessions.lock().iter().find(|s| s.state == State::Running).map(|s| s.pid)
+    }
+
     /// Runs `f` on a session that is in the expected state.
     fn with<R>(&self, game: &str, state: State, f: impl FnOnce(&mut Session) -> R) -> Option<R> {
         self.sessions.lock().iter_mut().find(|s| s.game.id == game && s.state == state).map(f)

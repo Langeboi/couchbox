@@ -1,7 +1,7 @@
 name: Performance overlay
 on:
   push:
-    branches: [main, claude/project-thread-5488b2]
+    branches: [main]
     paths: [crates/couchbox-perf/**, .github/workflows/perf.yml]
   pull_request:
     paths: [crates/couchbox-perf/**, .github/workflows/perf.yml]

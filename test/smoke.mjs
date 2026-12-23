@@ -1,6 +1,8 @@
 // Runs the built app on Windows with a throwaway data folder and a stand-in
 // emulator, and uses it through the page like a person would:
-//   node test/smoke.mjs path\to\Couchbox.exe
+//   node test/smoke.mjs path\to\Couchbox.exe [path\to\stand-in-game.exe]
+// With the stand-in game (an example in crates/couchbox-perf) it also checks the
+// performance overlay, which needs an administrator or Performance Log Users.
 // Run it as a normal user. As an administrator WebView2 ignores the variable
 // that opens the debugging port; ci.yml shows the policy to set instead.
 import { chromium } from 'playwright-core';
@@ -11,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const exe = path.resolve(process.argv[2]);
+const drawing = process.argv[3] && path.resolve(process.argv[3]);
 const out = path.resolve('smoke');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'couchbox-smoke-'));
 const data = path.join(root, 'data');
@@ -29,7 +32,7 @@ $f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 [Windows.Forms.Application]::Run($f)`);
 fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({
   romRoot: roms, bootAnimation: false, autoUpdate: false, startOnLogin: false,
-  emulators: { dolphin: {
+  emulators: { dolphin: drawing ? { path: drawing, args: [] } : {
     path: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
     args: ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', emulator, '{rom}'],
   } },
@@ -86,6 +89,43 @@ try {
   await call('guide', 'back');
   assert.equal((await session()).state, 'running');
   step('and back in the game');
+
+  if (drawing) {
+    const { overlay } = (await call('state')).config;
+    assert.equal(overlay.style, 'off');
+    const pages = () => browser.contexts()[0].pages();
+    assert.equal(pages().length, 1, 'no overlay window until it is turned on');
+    for (const style of ['bar', 'detailed', 'fps']) {
+      await call('saveConfig', { overlay: { ...overlay, style, position: style === 'fps' ? 'bottomRight' : 'topLeft' } });
+      const panel = await until(`${style} overlay`, async () => {
+        const found = pages().find(p => p.url().endsWith('?overlay'));
+        return await found?.$(`.perf-${style}`) && found;
+      });
+      const fps = await until('a frame rate', async () => {
+        const n = parseInt(await panel.evaluate(() => document.querySelector('.perf b').textContent));
+        return n > 20 && n < 80 && n;
+      });
+      await new Promise(r => setTimeout(r, 1200));
+      const front = execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -Name W -Namespace N -MemberDefinition '
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);'
+$s = New-Object Text.StringBuilder 200; [void][N.W]::GetWindowText([N.W]::GetForegroundWindow(), $s, 200); "$s"`]).toString().trim();
+      assert.equal(front, 'Stand-in game', 'the game keeps the focus');
+      screenshot(`4-overlay-${style}`);
+      step(`${style} overlay: ${fps} FPS`);
+    }
+    await call('guide', 'toggle');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+    await page.waitForSelector('.perf-preview .perf-fps');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.perf-setup');
+    await new Promise(r => setTimeout(r, 500));
+    screenshot('5-overlay-setup');
+    await call('guide', 'back');
+    await call('saveConfig', { overlay });
+    await until('the overlay window to go away', async () => pages().length === 1);
+    step('and the overlay is off again');
+  }
 
   await new Promise(r => setTimeout(r, 10500));
   await call('closeGame', state.games[0].id);

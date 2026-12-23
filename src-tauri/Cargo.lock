@@ -578,6 +578,7 @@ dependencies = [
 name = "couchbox"
 version = "0.7.0"
 dependencies = [
+ "couchbox-perf",
  "getrandom 0.3.4",
  "junction",
  "libc",
@@ -596,6 +597,14 @@ dependencies = [
  "windows",
  "windows-core",
  "winreg 0.55.0",
+]
+
+[[package]]
+name = "couchbox-perf"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "windows",
 ]
 
 [[package]]

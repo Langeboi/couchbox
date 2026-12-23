@@ -40,6 +40,17 @@ Emulators suspend while the Guide is open. ○ or B returns to play, and Close g
 
 Cinematic Home reads IGDB artwork, cached Steam library backgrounds and logos. New IGDB lookups request high-resolution backgrounds first, then fall back to 1080p. Use Refresh game info for existing titles. Image detail depends on the source. For a ROM called `Orbit.iso`, place `Orbit.hero.jpg` and `Orbit.logo.png` next to it and rescan. PNG, JPG, JPEG and WebP work. Without a logo the title is rendered as text. Without a background Couchbox uses a blue wave drawn at the current resolution.
 
+## Performance overlay
+
+Open the control center in a game, move to **Performance overlay** and press Up or Down to choose **Bar**, **Detailed**, **FPS only** or **Off**. Press ✕ or A to change its corner, size and what the bar shows. The overlay is off until you choose a style, and nothing is measured while it is off.
+
+- **FPS needs a permission once.** Windows only lets members of its Performance Log Users group read frame timing. Choose **Allow FPS reading** in the Customize panel, answer the Windows prompt with a mouse or keyboard, then sign out of Windows and back in. The other readings work without it.
+- **Use borderless or windowed mode.** Windows cannot draw anything above a game in exclusive fullscreen.
+- **Emulators** report the frames they send to the screen, which can be more than the original game draws.
+- GPU temperature depends on the graphics driver. CPU temperature is left out because it needs a kernel driver, which some anti-cheat systems block.
+
+Couchbox reads frame timing from Windows event tracing, like PresentMon, and draws in a window of its own. It loads nothing into the game. An anti-cheat system can still object to any overlay, so turn it off if a game complains.
+
 ## PC games and downloads
 
 Sign in to your game launchers and finish any first-run prompts. Couchbox refreshes installed PC games at startup. Use **Settings > Rescan games** after installing or removing games.
