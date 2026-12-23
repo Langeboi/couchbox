@@ -1,0 +1,70 @@
+name: Eden Windows for Couchbox
+on:
+  push:
+    branches: [switch-platforms]
+    paths: ['.github/workflows/eden-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Langeboi/Lichiibox
+          ref: 12cb2fc27646356d198108e6b374760133b2c2c9
+          sparse-checkout: tools/windows
+          persist-credentials: false
+          path: toolchain
+      - name: Fetch pinned Eden source
+        shell: bash
+        run: |
+          set -euo pipefail
+          revision=33bd5c78d6f4d97e7c7d6167096e798b82da2c54
+          git init eden
+          git -C eden fetch --depth 1 https://git.eden-emu.dev/benkidd/eden.git "$revision"
+          git -C eden checkout --detach FETCH_HEAD
+          test "$(git -C eden rev-parse HEAD)" = "$revision"
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          modules: qtimageformats qtmultimedia
+          dir: ${{ runner.temp }}
+      - name: Install LLVM
+        run: ./toolchain/tools/windows/install-llvm.ps1
+      - name: Install glslang
+        run: ./toolchain/tools/windows/install-glslang.ps1
+      - name: Configure Zen 2 build
+        run: |
+          cmake -S eden -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DYUZU_ROOM=OFF -DYUZU_CMD=OFF -DYUZU_TESTS=OFF -DBUILD_TESTING=OFF -DYUZU_USE_BUNDLED_QT=OFF -DENABLE_UPDATE_CHECKER=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "-DCMAKE_C_FLAGS=-DWIN32 -D_WINDOWS -DNOMINMAX /clang:-march=znver2 /clang:-mtune=znver2" "-DCMAKE_CXX_FLAGS=-EHsc -DWIN32 -D_WINDOWS -DNOMINMAX /clang:-march=znver2 /clang:-mtune=znver2" "-DCMAKE_C_COMPILER=$env:LLVM_ROOT/bin/clang-cl.exe" "-DCMAKE_CXX_COMPILER=$env:LLVM_ROOT/bin/clang-cl.exe" "-DCMAKE_LINKER=$env:LLVM_ROOT/bin/lld-link.exe" "-DCMAKE_AR=$env:LLVM_ROOT/bin/llvm-lib.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Select-String -Quiet -SimpleMatch 'march=znver2' build/compile_commands.json)) {
+            throw 'Zen 2 compiler flag missing'
+          }
+      - name: Build
+        run: cmake --build build --target yuzu --parallel 4
+      - name: Deploy Qt and check package
+        run: |
+          $bin = 'build/bin'
+          windeployqt --release --no-translations "$bin/eden.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($file in 'eden.exe', 'Qt6Core.dll', 'platforms/qwindows.dll') {
+            if (!(Test-Path "$bin/$file" -PathType Leaf)) { throw "Missing $file" }
+          }
+          Copy-Item eden/LICENSE.txt build/bin/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eden-Windows-Zen2
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            build/bin/
+            !build/bin/**/*.pdb
