@@ -8,8 +8,13 @@ export function desktopApi(): CouchboxApi | null {
   if (!isTauri()) return null;
 
   const handlers = new Map<string, Set<(payload: any) => void>>();
-  const listening = listen<[string, unknown]>('couchbox', ({ payload: [channel, data] }) => {
-    handlers.get(channel)?.forEach(cb => cb(data));
+  const deliver = ([channel, data]: [string, unknown]) => handlers.get(channel)?.forEach(cb => cb(data));
+  // An event can overtake the reply to the first request. Hold events until then,
+  // or the older reply would replace, say, the games a quick scan just found.
+  let early: [string, unknown][] | null = [];
+  const listening = listen<[string, unknown]>('couchbox', ({ payload }) => {
+    if (early) early.push(payload);
+    else deliver(payload);
   });
   const on = (channel: string) => (cb: (payload: any) => void) => {
     const set = handlers.get(channel) ?? new Set();
@@ -28,7 +33,15 @@ export function desktopApi(): CouchboxApi | null {
   window.addEventListener('contextmenu', e => e.preventDefault());
 
   return {
-    state: call('state'),
+    state: async () => {
+      const state = await call('state')();
+      setTimeout(() => {
+        const held = early ?? [];
+        early = null;
+        held.forEach(deliver);
+      });
+      return state;
+    },
     audio: call('audio'),
     guide: call('guide'),
     queue: call('queue'),
