@@ -95,7 +95,7 @@ mod live {
         });
     }
 
-    /// Exists only while a game runs or the Guide is open, and the overlay is on.
+    /// Shared by the TV overlay and paired dashboard while either is in use.
     #[derive(Default)]
     struct Live {
         monitor: Option<Monitor>,
@@ -109,8 +109,9 @@ mod live {
         fn update(&mut self, app: &Arc<App>) {
             let on = is_on(&app.data.lock().config.data);
             let guide = app.guide_open();
-            let game = if on { self.game(app) } else { Vec::new() };
-            if !on || (game.is_empty() && !guide) {
+            let dashboard = crate::companion::watching();
+            let game = if on || dashboard { self.game(app) } else { Vec::new() };
+            if !dashboard && (!on || (game.is_empty() && !guide)) {
                 return self.stop(app);
             }
             let monitor = self.monitor.get_or_insert_with(|| {
@@ -135,6 +136,10 @@ mod live {
             .into();
             *app.overlay.reading.lock() = value;
 
+            if !on || (game.is_empty() && !guide) {
+                self.hide();
+                return;
+            }
             let front = window::foreground();
             // The Guide draws its own copy, so the window is only for the game itself.
             let shown = !app.on_screen() && front.is_some_and(|h| game.contains(&window::pid(h)));

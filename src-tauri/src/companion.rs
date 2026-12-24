@@ -1,4 +1,4 @@
-//! Opt-in LAN remote. Never expose the Tauri command dispatcher or serialize app config.
+//! Read-only LAN dashboard. Never expose the Tauri command dispatcher or serialize app config.
 use crate::{
     app::App,
     util::{err, Result},
@@ -14,10 +14,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+// Poll only while a paired dashboard is visible. Allow for one missed refresh.
+static LAST_VIEW: parking_lot::Mutex<Option<Instant>> = parking_lot::Mutex::new(None);
+pub fn watching() -> bool {
+    LAST_VIEW
+        .lock()
+        .is_some_and(|t| t.elapsed() < Duration::from_secs(12))
+}
+
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 pub fn pair(app: &Arc<App>, start: bool) -> Result<Value> {
     let id = GENERATION.fetch_add(1, SeqCst) + 1;
+    *LAST_VIEW.lock() = None;
     if !start {
         return Ok(Value::Null);
     }
@@ -87,10 +96,54 @@ fn header<'a>(req: &'a str, name: &str) -> Option<&'a str> {
     values.next().is_none().then_some(first)
 }
 fn allowed(req: &str, host: &str, token: &str) -> bool {
-    header(req, "Host") == Some(host)
+    req.lines().next() == Some("POST /status HTTP/1.1")
+        && header(req, "Host") == Some(host)
         && header(req, "Origin") == Some(format!("http://{host}").as_str())
         && header(req, "Authorization") == Some(format!("Bearer {token}").as_str())
 }
+fn snapshot(app: &Arc<App>) -> Value {
+    let transfers: Vec<_> = app
+        .downloads()
+        .iter()
+        .filter(|t| t["id"].as_str().is_some_and(|id| id.starts_with("steam-")))
+        .map(|t| json!({"name":t["name"],"phase":t["phase"],"done":t["done"],"total":t["total"]}))
+        .collect();
+    let sessions = app.launcher().list();
+    let active = app
+        .pc()
+        .current()
+        .map(|(id, _)| id)
+        .or_else(|| app.launcher().active());
+    let reading = app.overlay.view(app)["reading"].clone();
+    let data = app.data.lock();
+    let games: Vec<_> = data
+        .library
+        .data
+        .games
+        .iter()
+        .map(|g| {
+            let meta = data.meta.data.get(&g.id);
+            let title = meta
+                .filter(|m| m["found"] == true)
+                .and_then(|m| m["title"].as_str())
+                .unwrap_or(&g.name);
+            let platform = crate::emulators::system(&g.system)
+                .map(|s| s.name)
+                .or_else(|| {
+                    crate::stores::STORES
+                        .iter()
+                        .find(|s| s.id == g.system)
+                        .map(|s| s.name)
+                })
+                .unwrap_or(&g.system);
+            let session = sessions.iter().find(|s| s.game_id == g.id);
+            json!({"title":title,"platform":platform,"state":session.map(|s|s.state),
+            "active":active.as_ref()==Some(&g.id),"playedMs":session.map(|s|s.played_ms)})
+        })
+        .collect();
+    json!({"games":games,"downloads":transfers,"reading":reading})
+}
+
 fn respond(app: &Arc<App>, stream: &mut TcpStream, req: &str, host: &str, token: &str) {
     let line = req.lines().next().unwrap_or("");
     let (status, mime, body) = if line == "GET / HTTP/1.1" && header(req, "Host") == Some(host) {
@@ -99,47 +152,9 @@ fn respond(app: &Arc<App>, stream: &mut TcpStream, req: &str, host: &str, token:
             "text/html",
             include_str!("phone.html").to_string(),
         )
-    } else if line == "POST /remote HTTP/1.1" && allowed(req, host, token) {
-        let key = header(req, "X-Button").unwrap_or("");
-        let result = match key {
-            "status" => {
-                let titles: Vec<_> = app
-                    .data
-                    .lock()
-                    .library
-                    .data
-                    .games
-                    .iter()
-                    .map(|g| json!({"title":g.name,"id":g.id,"system":g.system}))
-                    .collect();
-                let downloads: Vec<_> = app
-                    .downloads()
-                    .iter()
-                    .map(|d| json!([d["name"], d["phase"]]))
-                    .collect();
-                json!({"titles":titles,"downloads":downloads,"reading":app.overlay.view(app)["reading"]})
-            }
-            "details" if app.on_screen() => {
-                let id = header(req, "X-Game").unwrap_or("");
-                if !id.is_empty() && app.data.lock().game(id).is_some() {
-                    app.send("remote", json!({"key":"details","text":id}));
-                }
-                Value::Null
-            }
-            "guide" => {
-                app.guide_action("toggle");
-                Value::Null
-            }
-            "up" | "down" | "left" | "right" | "confirm" | "back" | "options" | "menu"
-            | "search" | "power" | "text"
-                if app.on_screen() =>
-            {
-                app.send("remote",json!({"key":key,"text":header(req,"X-Search").unwrap_or("").chars().take(400).collect::<String>()}));
-                Value::Null
-            }
-            _ => Value::Null,
-        };
-        ("200 OK", "application/json", result.to_string())
+    } else if allowed(req, host, token) {
+        *LAST_VIEW.lock() = Some(Instant::now());
+        ("200 OK", "application/json", snapshot(app).to_string())
     } else {
         ("403 Forbidden", "text/plain", String::new())
     };
@@ -147,9 +162,10 @@ fn respond(app: &Arc<App>, stream: &mut TcpStream, req: &str, host: &str, token:
 }
 
 #[test]
-fn remote_requires_exact_origin_host_and_single_token() {
-    let r = "POST /remote HTTP/1.1\r\nHost: tv\r\nOrigin: http://tv\r\nAuthorization: Bearer abc";
+fn dashboard_requires_exact_origin_host_and_single_token() {
+    let r = "POST /status HTTP/1.1\r\nHost: tv\r\nOrigin: http://tv\r\nAuthorization: Bearer abc";
     assert!(allowed(r, "tv", "abc"));
+    assert!(!allowed(&r.replace("/status", "/remote"), "tv", "abc"));
     assert!(!allowed(r, "tv", "def"));
     assert!(!allowed(
         &r.replace("http://tv", "http://elsewhere"),

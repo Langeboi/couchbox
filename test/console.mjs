@@ -37,30 +37,48 @@ try {
   phone.setDefaultTimeout(4500);
   phone.on('pageerror', (e) => errors.push(e.message));
   const requests = [];
-  await phone.route('http://phone.test/**', route => {
-    if(route.request().method()==='GET') return route.fulfill({
-      contentType:'text/html', body: readFileSync('src-tauri/src/phone.html')
-    });
-    requests.push(route.request().headers());
-    return route.fulfill({ json:{ titles:[{title:'A <b>title</b>',system:'wiiu',id:'g1'},{title:'Second',system:'ps2',id:'g2'}],downloads:[['Example','Queued']] } });
+  let snapshot = {
+    games: [
+      { title: 'A <b>title</b>', platform: 'Wii U', state: 'suspended' },
+      { title: 'Second', platform: 'PlayStation 2', active: true, playedMs: 120000 },
+      { title: 'Long'.repeat(30), platform: 'Steam' },
+    ],
+    reading: { cpu: 20, gpu: 80, frames: { fps: 60 } },
+    downloads: [{ name: 'Example', phase: 'Downloading', done: 50, total: 100 }],
+  };
+  await phone.route('http://phone.test/**', (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({
+        contentType: 'text/html',
+        body: readFileSync('src-tauri/src/phone.html'),
+      });
+    requests.push(route.request());
+    return route.fulfill({ json: snapshot });
   });
   await phone.goto('http://phone.test/#sample');
-  await phone.waitForSelector('#titles li');
-  assert.equal(phone.url(),'http://phone.test/');
-  assert.equal(await phone.locator('#titles b').count(),0);
-  assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth),390);
-  await phone.fill('#query','Second');
-  assert.equal(await phone.locator('#titles li').count(),1);
-  await phone.click('[data-key="text"]');
-  await phone.click('[data-key="guide"]');
-  await phone.click('#titles button');
-  await phone.waitForLoadState('networkidle');
-  assert.equal(requests[0].authorization,'Bearer sample');
-  assert.equal(requests[1]['x-search'],'Second');
-  assert.equal(requests[2]['x-button'],'guide');
-  assert.equal(requests[3]['x-game'],'g2');
+  await phone.waitForSelector('.game');
+  assert.equal(phone.url(), 'http://phone.test/');
+  assert.equal(await phone.locator('#library b,button,input,form,a').count(), 0);
+  assert.equal(await phone.locator('#game').textContent(), 'Second');
+  assert.match(await phone.locator('#transfers').innerText(), /50%/);
+  assert.match(await phone.locator('#library').innerText(), /Suspended/);
+  assert.match(await phone.locator('#subtitle').innerText(), /60 FPS/);
+  for (const width of [320, 390, 768, 1280]) {
+    await phone.setViewportSize({ width, height: 844 });
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), width);
+  }
+  snapshot = { games: [], downloads: [], reading: null };
+  await phone.waitForSelector('#transfers .empty');
+  assert.equal(await phone.locator('#library .game').count(), 0);
+  assert.equal(await phone.locator('#metrics strong').first().textContent(), '—');
+  assert.ok(requests.length >= 2);
+  for (const req of requests) {
+    assert.equal(req.url(), 'http://phone.test/status');
+    assert.equal(req.headers().authorization, 'Bearer sample');
+    assert.equal(req.headers()['x-button'], undefined);
+  }
   assert.deepEqual(errors, []);
-  console.log('Passed console settings, game controls, Guide, phone library and remote requests');
+  console.log('Passed console settings, game controls, Guide and read-only dashboard checks');
 } finally {
   await browser.close();
 }

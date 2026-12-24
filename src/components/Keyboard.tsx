@@ -37,13 +37,6 @@ export function Keyboard({ value, onChange, onClose, resultCount, placeholder = 
   const val = useRef(value);
   val.current = value;
 
-  useEffect(()=>{
-    if (resultCount === undefined) return;
-    const search=(e:Event)=>onChange((e as CustomEvent<string>).detail);
-    window.addEventListener('remote-search',search);
-    return ()=>window.removeEventListener('remote-search',search);
-  },[onChange,resultCount]);
-
   const type = (k: string) => {
     if (k === 'space') onChange(val.current + ' ');
     else if (k === 'del') onChange(val.current.slice(0, -1));

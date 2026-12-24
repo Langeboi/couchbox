@@ -1,6 +1,6 @@
 import {ConsoleCenter} from './screens/ConsoleCenter';
 import {monitor, interrupted} from './lib/console';
-import {dispatch,navigation,setSwap,type Action} from './lib/input';
+import {navigation,setSwap} from './lib/input';
 import { Wave } from './components/Wave';
 import { useCallback, useEffect, useState } from 'react';
 import type { AppState, Game, GuideState } from './lib/types';
@@ -64,15 +64,6 @@ export function App() {
     navigation.leader=state?.config.leader??-1;
     setSwap((guide?.gameId?state?.games.find(g=>g.id===guide.gameId)?.settings.swapButtons:undefined)??state?.config.swapButtons??false);
   },[state?.config,state?.games,guide]);
-  useEffect(()=>api.onRemote(({key,text})=>{
-    if(key==='text'){
-      try{window.dispatchEvent(new CustomEvent('remote-search',{detail:decodeURIComponent(text)}));}catch{/* incomplete encoding */}
-    }else if(key==='details'){
-      if(!guide&&!overlay&&panel===null&&!cover)setOverlay({kind:'detail',id:text});
-    }else if(key==='power'){
-      if(!guide&&!overlay&&panel===null&&!cover)setOverlay({kind:'power'});
-    }else if(!(key==='confirm' && overlay?.kind==='power'))dispatch(key as Action);
-  }),[guide,overlay,panel,cover]);
   useEffect(() => {
     const low=new Set<number>();
     const timer = setTimeout(() => setStarting(false), 1850);

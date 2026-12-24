@@ -44,7 +44,7 @@ export function desktopApi(): CouchboxApi | null {
   window.addEventListener('contextmenu', e => e.preventDefault());
 
   return {
-    onPreview:on('session-preview'), onRemote:on('remote'), pair:call('pair'), bluetooth:call('bluetooth'), mods:call('mods'), pressure:call('pressure'),
+    onPreview:on('session-preview'), pair:call('pair'), bluetooth:call('bluetooth'), mods:call('mods'), pressure:call('pressure'),
     state: opening('state'),
     audio: call('audio'),
     guide: call('guide'),

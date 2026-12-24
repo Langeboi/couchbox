@@ -227,7 +227,7 @@ export function ConsoleCenter({ state, game, guide, close, update, play }: Props
       {
         label: qrImage ? 'Disconnect phone' : 'Pair phone',
         value: qrImage ? 'Stop session' : 'Show QR',
-        hint: 'Trusted private Wi-Fi only. HTTP remote control expires after one hour.',
+        hint: 'Trusted private Wi-Fi only. Read-only HTTP dashboard expires after one hour.',
         run: async () => {
           const url = await api.pair(!qrImage);
           pairing = url ? { url, until: Date.now() + 3600000 } : undefined;

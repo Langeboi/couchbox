@@ -50,13 +50,13 @@ Close the emulator, including suspended sessions. Check the game release, region
 
 For a local import put one trusted ZIP in **Open mod inbox**, then select **Install local ZIP**. Limits are 128 MiB compressed, 512 MiB extracted and 5,000 entries. Duplicate paths, unsafe names, symlinks and unlisted file types are rejected. Only the Couchbox-managed pack is swapped. Toggle it off to test without it or restore its previous version. Other installed mods remain active. Older backups under CouchboxPacks consume disk space. Hash checks on the official download do not establish compatibility with every game update. Local packs are not sandboxed. Avoid untrusted content.
 
-## Phone remote
+## Phone dashboard
 
-On a trusted private home network, open **Console center → Pair phone** and scan the QR code. Allow Windows firewall access only for your private network. Keep the QR private. The link grants remote navigation for up to an hour. Use **Disconnect phone** to revoke it. Starting a new session invalidates the old one.
+On a trusted private home network, open **Console center → Pair phone** and scan the QR code. Allow Windows firewall access only for your private network. Keep the QR private. The link grants read-only access for up to an hour. Use **Disconnect phone** to revoke it. Starting a new session invalidates the old one.
 
-The page shows titles and transfer status. Tap a title while on Home to open its details on the TV. Use the Guide and navigation buttons to change game controls. For search, open Search on the TV and send text from the phone. Performance readings require an active overlay. Power opens the TV menu and needs local confirmation.
+The phone shows current play, machine utilization, Steam transfer phases and the scanned game library. Suspended games appear near the top. While visible, the dashboard polls every three seconds. The performance sampler can run independently of the TV overlay. Unavailable readings show a dash. Transfer percentages reflect bytes downloaded, even during later installation phases. The phone cannot send commands to Couchbox.
 
-The listener binds to the private IPv4 address selected by Windows. VPNs or Wi-Fi client isolation may prevent access. Pairing uses a random session token and same-origin checks over plain HTTP. Anyone observing traffic on the network could obtain the token. Never expose the port to the internet. This is a mobile web remote with no offline service worker.
+The listener binds to the private IPv4 address selected by Windows. VPNs or Wi-Fi client isolation may prevent access. Pairing uses a random session token and same-origin checks over plain HTTP. Anyone observing traffic on the network could obtain the token. Never expose the port to the internet.
 
 ## Validation
 
