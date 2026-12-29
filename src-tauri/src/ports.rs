@@ -193,7 +193,7 @@ pub mod tests {
     #[test]
     fn a_port_built_from_source_is_found_and_started_from_its_own_folder() {
         let dir = tempfile::tempdir().unwrap();
-        let build = dir.path().join("007eon-recomp/out/build/release");
+        let build = PathBuf::from(join(text(dir.path()), "007eon-recomp/out/build/release"));
         install(&build);
         // The project's own copy of the manifest has no program beside it.
         fs::create_dir_all(dir.path().join("007eon-recomp/couchbox")).unwrap();
