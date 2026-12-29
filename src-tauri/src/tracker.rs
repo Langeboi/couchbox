@@ -332,6 +332,26 @@ mod tests {
     }
 
     #[test]
+    fn a_game_that_switches_to_another_program_is_one_session() {
+        // Everything or Nothing: the new program opens its window before the old one leaves.
+        let foot = Window { full: true, ..window(70, "eon.exe") };
+        let car = Window { full: true, ..window(71, "eondriving.exe") };
+        let t = &mut Tracker::new(false);
+        at(t, 0, Starting, &[&foot]);
+        at(t, 500, Playing, &[&foot]);
+        at(t, 600_000, Playing, &[&foot, &car]);
+        at(t, 600_850, Playing, &[&car]);
+        at(t, 601_700, Playing, &[&car]);
+        assert_eq!(t.current.as_ref().unwrap().pid, 71);
+        // And back, this time with a gap while it loads.
+        at(t, 900_000, Playing, &[&car]);
+        at(t, 904_000, Playing, &[]);
+        at(t, 904_850, Playing, &[&foot]);
+        at(t, 905_700, Playing, &[&foot]);
+        at(t, 912_000, End, &[]);
+    }
+
+    #[test]
     fn the_pointer_has_a_dead_zone_and_a_direction() {
         assert_eq!(pointer_speed(6000), 0);
         assert!(pointer_speed(-32768) < 0 && pointer_speed(32767) > 0);

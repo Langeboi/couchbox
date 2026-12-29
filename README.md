@@ -68,6 +68,8 @@ Sign in to your game launchers and finish any first-run prompts. Couchbox refres
 | EA app (experimental) | Looks for Origin Games registry entries, and for `__Installer\installerdata.xml` in EA game folders (from Windows' installed programs and the `EA Games` folders). Uses the EA launch protocol. | Missing or obsolete offer IDs can prevent discovery or launch. For a known offer ID, add an entry like the one below to config.json. |
 | Rockstar Games (experimental) | Reads `HKLM\SOFTWARE\WOW6432Node\Rockstar Games` and starts the title's own bootstrapper (for example `PlayGTAV.exe` or `PlayRDR2.exe`), which hands over to the Rockstar Games Launcher. | Only titles with a known bootstrapper are listed. A Rockstar game bought on Steam or Epic appears once, under that store. |
 
+| PC ports | Looks for a `couchbox.json` in your PC ports folder and starts the program it names. See [PC ports](#pc-ports). | The port has to include that file. |
+
 With Couchbox closed, merge this property into `%APPDATA%\Couchbox\config.json`, substituting your actual title, folder and offer ID.
 
 ```json
@@ -113,6 +115,35 @@ Playtime starts when the game window is detected. A minimized game remains track
 
 For development, run `npm test`. On Windows it also runs the tracker against real test windows. Use the [TV checklist](TV-TESTS.md) to verify native behavior.
 
+
+### PC ports
+
+A PC port is a game that runs from its own folder, without a store, such as a native port of a console game. Couchbox lists every port that has a `couchbox.json` next to its program.
+
+1. Set **Settings > PC ports folder** to the folder that holds your ports. The default is `C:\Ports`. Couchbox looks up to four folders deep, so a port you build yourself can stay in its build folder.
+2. Choose **Rescan games**. The port appears on Home, under **PC ports**.
+
+```json
+{
+  "id": "my-port",
+  "name": "My Port",
+  "exe": "MyPort.exe",
+  "programs": ["Level2.exe"],
+  "saves": ["saves"],
+  "cover": "cover.jpg",
+  "hero": "background.jpg",
+  "logo": "logo.png",
+  "igdbPlatform": 11
+}
+```
+
+- `id`, `name` and `exe` are required. Play time and saves are stored under the `id` (lowercase letters, digits and dashes), so never change it.
+- `programs` lists other programs in the same folder that the game switches to. Play time counts all of them as one session.
+- `saves` lists save folders inside the port's folder. They follow the profile and sync with the NAS, like an emulator's saves. Settings and anything else outside those folders are shared by all profiles.
+- `igdbPlatform` is the IGDB platform to look the game up on, for example 11 for the original Xbox. Pictures from IGDB are used first and the port's own when there are none.
+- Everything named here must be inside the port's folder. A port can't pass arguments or start anything else.
+
+Going Home leaves a port running, like any PC game. Select it again to go back to it. While it is open, Couchbox doesn't switch profile or sync with the NAS, because the game is still using its saves.
 
 ### Downloads
 
@@ -197,6 +228,7 @@ With more than one profile (or NAS sync on), Couchbox gives each profile its own
 
 - The first time a save folder is moved, a copy is kept in `%APPDATA%\Couchbox\save-backups\`.
 - Supported: Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Cemu, Ryujinx, Eden, Citron, Azahar, Xenia, RetroArch. melonDS (saves next to the game) and xemu (saves in the HDD image) stay shared.
+- [PC ports](#pc-ports) that list their save folders are included. A port doesn't start if its saves can't be switched to the active profile.
 - Portable installs are detected by their marker file. If an emulator keeps saves somewhere else, set `saveDirs.<emulator>` in `config.json` to a list of folders.
 - Turning "Separate saves" off puts the active profile's saves back as normal folders.
 

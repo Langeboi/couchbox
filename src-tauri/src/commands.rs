@@ -132,6 +132,9 @@ fn save_config(app: &Arc<App>, patch: &Value) -> Result<Value> {
         app.select_screen(id.as_i64())?;
         return Ok(app.state());
     }
+    if patch.contains_key("separateSaves") || patch.contains_key("nas") {
+        saves_can_move(app)?;
+    }
     let (was_managed, managed) = {
         let mut data = app.data.lock();
         let before = data.managed_saves();
@@ -144,12 +147,7 @@ fn save_config(app: &Arc<App>, patch: &Value) -> Result<Value> {
     if managed {
         app.link_saves();
     } else if was_managed {
-        let emulators = app.emulators();
-        let (config, profile) = {
-            let data = app.data.lock();
-            (data.config.data.clone(), data.profiles.active_id())
-        };
-        app.saves.unlink_all(&config, &emulators, &profile);
+        app.unlink_saves();
     }
     if patch.contains_key("nas") {
         app.sync_nas_soon();
@@ -167,6 +165,11 @@ fn save_config(app: &Arc<App>, patch: &Value) -> Result<Value> {
     }
     app.set_hold_time();
     Ok(app.state())
+}
+
+/// A port that is still open keeps writing to the folder it started with.
+fn saves_can_move(app: &App) -> Result<()> {
+    app.open_port().map_or(Ok(()), |name| Err(format!("Quit {name} first. It is still running.")))
 }
 
 fn save_game_settings(app: &Arc<App>, id: &str, settings: &Value) -> Result<Value> {
@@ -199,6 +202,7 @@ fn save_game_settings(app: &Arc<App>, id: &str, settings: &Value) -> Result<Valu
 
 fn switch_profile(app: &Arc<App>, id: &str, close_games: bool) -> Result<Value> {
     if id != app.data.lock().profiles.active_id() {
+        saves_can_move(app)?;
         let open = app.launcher().list().len();
         if open > 0 {
             if !close_games {

@@ -1,4 +1,6 @@
 //! Finds installed PC games from Steam, Epic Games, the EA app and Rockstar Games.
+//! Ports without a store are found in ports.rs and listed next to these.
+use crate::ports::{self, Port};
 use crate::scanner::Game;
 use crate::store::Config;
 use crate::util::{dir_key, env_dir, join, names, normalize, read_text, Result};
@@ -15,11 +17,12 @@ pub struct Store {
     pub color: &'static str,
 }
 
-pub static STORES: [Store; 4] = [
+pub static STORES: [Store; 5] = [
     Store { id: "steam", name: "Steam", color: "#66c0f4" },
     Store { id: "epic", name: "Epic Games", color: "#b8b8ba" },
     Store { id: "ea", name: "EA app", color: "#ff684d" },
     Store { id: "rockstar", name: "Rockstar Games", color: "#fcaf17" },
+    Store { id: ports::SYSTEM, name: "PC ports", color: "#3fb8a9" },
 ];
 
 /// Rockstar has no launch protocol. Each title ships a small bootstrapper that
@@ -48,6 +51,8 @@ pub fn launch_url(game: &Game) -> Result<String> {
                 return Ok(exe);
             }
         }
+        // Its own program, checked against its folder again right before it starts.
+        ports::SYSTEM => return Port::of(game).map(|p| p.exe).ok_or("The game's folder has changed. Try rescanning.".into()),
         _ => {}
     }
     Err("Invalid launcher or game ID. Try rescanning.".into())
@@ -404,7 +409,7 @@ mod tests {
 
     #[test]
     fn rejects_arbitrary_addresses_and_injected_parameters() {
-        for system in ["steam", "epic", "ea", "file", "rockstar"] {
+        for system in ["steam", "epic", "ea", "file", "rockstar", "port"] {
             for id in ["file:///x", "abc?x=1", "123&arg=2", "1\n2", "1\n", ""] {
                 assert!(launch_url(&Game { system: system.into(), app_id: Some(id.into()), ..Default::default() }).is_err());
             }

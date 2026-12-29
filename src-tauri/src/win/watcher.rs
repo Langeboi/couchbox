@@ -1,31 +1,19 @@
 //! Watches a PC game's windows, puts them on the right screen, and lets a
 //! controller act as the mouse while a launcher is showing. No hooks, and no
 //! changes to game files.
+use super::process::image;
 use super::window::{self, is_minimized, monitor, monitor_info, rect};
 use crate::pc_session::{Command, Event, Watch};
 use crate::tracker::{pointer_speed, Stage, Tracker, Window};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
-use windows::core::PWSTR;
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::{MonitorFromPoint, HMONITOR, MONITOR_DEFAULTTONULL};
 use windows::Win32::Media::Multimedia::{joyGetDevCapsW, joyGetPosEx, JOYCAPSW, JOYINFOEX};
-use windows::Win32::System::Threading::{QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Input::XboxController::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-
-/// Full path of a process, or empty if Windows won't say.
-fn image(pid: u32) -> String {
-    let name = super::process::with(pid, PROCESS_QUERY_LIMITED_INFORMATION, |h| {
-        let mut buffer = [0u16; 4096];
-        let mut length = buffer.len() as u32;
-        let ok = unsafe { QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut length) }.is_ok();
-        if ok { super::text(&buffer) } else { String::new() }
-    });
-    name.unwrap_or_default()
-}
 
 fn is_store_client(store: &str, exe: &str) -> bool {
     let names: &[&str] = match store {

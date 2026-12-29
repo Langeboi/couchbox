@@ -104,6 +104,7 @@ export interface Config {
   autoMetadata?: boolean;
   emulatorRoot: string;
   romRoot: string;
+  portRoot?: string;
   emulators: Record<string, { path?: string; args?: string[] }>;
   systems: Record<string, { folder?: string; emulator?: string; core?: string }>;
   retroarchCores: string;

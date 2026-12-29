@@ -127,7 +127,7 @@ export function GameDetail({ state, game, onClose, onLaunch, onUpdate, toast }: 
     rows.splice(1, 4,
       { id: 'smart', label: 'Smart Launch', value: (s.launcherMode === 'show' ? 'Show launcher' : game.launcherSkip ? 'Skip launcher' : 'Automatic') + '  ›',
         hint: 'Startup windows, controller mouse and display', press: () => setSmart(true) },
-      { id: 'store', label: 'Launcher', value: sys?.name, hint: 'Quit inside the game to return. Quick Resume is for emulators.' });
+      { id: 'store', label: game.system === 'port' ? 'Type' : 'Launcher', value: game.system === 'port' ? 'Standalone PC port' : sys?.name, hint: 'Quit inside the game to return. Quick Resume is for emulators.' });
   }
 
   useLayer((a) => {

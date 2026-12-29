@@ -65,6 +65,16 @@ Couchbox was rewritten, so repeat the sections above. An automated Windows check
 5. With two profiles, play the same emulator game in each. Verify each keeps its own save and that both survive a NAS sync.
 6. If anything fails, attach `%APPDATA%\Couchbox\couchbox.log`.
 
+## PC ports on Windows
+
+An automated Windows check covers a stand-in port made of two programs. Use a real port for these.
+
+1. Set **Settings > PC ports folder** and rescan. Verify the port is on Home with artwork and starts with a controller.
+2. In 007: Everything or Nothing, start a driving mission from the on-foot game and return. Verify Couchbox never appears in between and that play time covers both.
+3. With two profiles, save in each. Verify each profile only sees its own saves, also after a NAS sync.
+4. Hold Back + Start during play. Verify Couchbox comes forward, refuses to switch profile, and that selecting the port returns to the same game.
+5. Quit from the game's menu. Verify Couchbox returns.
+
 ## Performance overlay on Windows
 
 An automated Windows check covers the three styles over a stand-in Direct3D 11 game. It has no graphics card.

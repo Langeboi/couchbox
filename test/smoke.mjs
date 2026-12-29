@@ -23,6 +23,17 @@ fs.mkdirSync(data);
 fs.mkdirSync(path.join(roms, 'gc'), { recursive: true });
 fs.writeFileSync(path.join(roms, 'gc', 'Lumen (Europe).iso'), '');
 
+// A PC port made of two programs, both the stand-in game, in a build folder.
+const ports = path.join(root, 'ports');
+const port = path.join(ports, 'project', 'out', 'release');
+if (drawing) {
+  fs.mkdirSync(path.join(port, 'disk', 'saves'), { recursive: true });
+  for (const name of ['SmokeWalk.exe', 'SmokeDrive.exe']) fs.copyFileSync(drawing, path.join(port, name));
+  fs.writeFileSync(path.join(port, 'disk', 'saves', 'slot'), 'first player');
+  fs.writeFileSync(path.join(port, 'couchbox.json'), JSON.stringify({
+    id: 'smoke', name: 'Smoke Port', exe: 'SmokeWalk.exe', programs: ['SmokeDrive.exe'], saves: ['disk/saves'] }));
+}
+
 // A full screen window that closes when asked, like an emulator in batch mode.
 const emulator = path.join(root, 'emulator.ps1');
 fs.writeFileSync(emulator, `Add-Type -AssemblyName System.Windows.Forms
@@ -31,7 +42,7 @@ $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.BackColor = 'DarkGr
 $f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 [Windows.Forms.Application]::Run($f)`);
 fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({
-  romRoot: roms, bootAnimation: false, autoUpdate: false, startOnLogin: false,
+  romRoot: roms, portRoot: ports, bootAnimation: false, autoUpdate: false, startOnLogin: false,
   emulators: { dolphin: drawing ? { path: drawing, args: [] } : {
     path: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
     args: ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', emulator, '{rom}'],
@@ -56,6 +67,12 @@ const until = async (what, check, ms = 30000) => {
 const screenshot = name => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
 [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('${path.join(out, name)}.png')`]);
+
+/** Title of the window in front. */
+const foreground = () => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -Name W -Namespace N -MemberDefinition '
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);'
+$s = New-Object Text.StringBuilder 200; [void][N.W]::GetWindowText([N.W]::GetForegroundWindow(), $s, 200); "$s"`]).toString().trim();
 
 /** Colors on screen, measured from the top left corner of the overlay. */
 const pixels = points => JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -142,10 +159,7 @@ try {
         return n > 20 && n < 80 && n;
       });
       await new Promise(r => setTimeout(r, 1200));
-      const front = execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -Name W -Namespace N -MemberDefinition '
-[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);'
-$s = New-Object Text.StringBuilder 200; [void][N.W]::GetWindowText([N.W]::GetForegroundWindow(), $s, 200); "$s"`]).toString().trim();
+      const front = foreground();
       assert.equal(front, 'Stand-in game', 'the game keeps the focus');
       screenshot(`4-overlay-${style}`);
       if (style !== 'fps') {
@@ -187,6 +201,53 @@ $s = New-Object Text.StringBuilder 200; [void][N.W]::GetWindowText([N.W]::GetFor
   const guest = two.profiles.at(-1).id;
   const switched = await call('switchProfile', guest);
   assert.equal(switched.state.games[0].playtime.sessions, 0);
+
+  if (drawing) {
+    const id = 'port-smoke';
+    const saves = path.join(port, 'disk', 'saves');
+    const stored = profile => path.join(data, 'profiles', profile, 'saves', id, 'disk-saves', 'slot');
+    const copies = name => execFileSync('tasklist', ['/NH', '/FI', `IMAGENAME eq ${name}`]).toString().split(name).length - 1;
+    const time = async () => (await call('state')).games.find(g => g.id === id).playtime;
+    const playing = () => until('the port to be in front', async () => foreground() === 'Stand-in game' && !await page.$('.launch-splash'));
+    assert.equal(fs.readFileSync(stored(two.activeProfile), 'utf8'), 'first player', 'the first profile keeps the existing save');
+    assert.equal((await call('launch', id)).ok, true);
+    await playing();
+    screenshot('6-port');
+    assert.deepEqual(fs.readdirSync(saves), [], 'the guest starts without saves');
+    fs.writeFileSync(path.join(saves, 'slot'), 'guest');
+    assert.equal(fs.readFileSync(stored(guest), 'utf8'), 'guest');
+    step('the port runs with its own saves for this profile');
+
+    await call('guide', 'toggle');
+    await call('guide', 'home');
+    await until('Home', async () => foreground() === 'Couchbox');
+    await assert.rejects(call('switchProfile', two.activeProfile), /Quit Smoke Port first/);
+    assert.equal((await call('launch', id)).ok, true);
+    await playing();
+    assert.equal(copies('SmokeWalk.exe'), 1, 'going back does not start a second copy');
+    step('left it running and went back to it');
+
+    const before = (await time()).sessions;
+    await new Promise(r => setTimeout(r, 6000));
+    const second = spawn(path.join(port, 'SmokeDrive.exe'), [], { detached: true, stdio: 'ignore' });
+    await until('the second program', async () => copies('SmokeDrive.exe') === 1);
+    await new Promise(r => setTimeout(r, 1500));
+    execFileSync('taskkill', ['/F', '/IM', 'SmokeWalk.exe']);
+    await new Promise(r => setTimeout(r, 8000));
+    assert.equal((await time()).sessions, before, 'still the same session');
+    second.kill();
+    const total = await until('the play time', async () => { const t = await time(); return t.sessions > before && t; });
+    assert.equal(total.sessions, before + 1);
+    assert.ok(total.seconds >= 14, `${total.seconds} s`);
+    await until('Home', async () => foreground() === 'Couchbox');
+    step(`one session across both programs, ${total.seconds} s`);
+
+    assert.equal((await call('switchProfile', two.activeProfile)).ok, true);
+    assert.equal(fs.readFileSync(path.join(saves, 'slot'), 'utf8'), 'first player');
+    assert.equal((await call('switchProfile', guest)).ok, true);
+    step('saves followed the profile');
+  }
+
   await call('power', 'desktop').catch(() => {});
   assert.equal(await Promise.race([exited, new Promise(r => setTimeout(r, 10000, 'still running'))]), 0);
   const saved = file => JSON.parse(fs.readFileSync(path.join(data, file), 'utf8'));
