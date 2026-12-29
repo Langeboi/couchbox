@@ -30,8 +30,9 @@ export function Profiles({ state, onState, onClose, toast, startup }: Props) {
 
   const doSwitch = async (id: string, closeGames = false) => {
     setBusy(true);
-    const r = await api.switchProfile(id, closeGames);
+    const r = await api.switchProfile(id, closeGames).catch((e) => { toast(String(e?.message || e), 'error'); return null; });
     setBusy(false);
+    if (!r) return;
     if (!r.ok && r.needsClose) { setMode({ kind: 'confirm-close', id, count: r.needsClose }); return; }
     if (r.state) onState(r.state);
     const p = list.find((x) => x.id === id);

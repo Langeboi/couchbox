@@ -1,6 +1,7 @@
 //! Tracks one PC game. The store starts it and owns it; Couchbox only watches
 //! its windows, and never closes the game or the store.
 use crate::launcher::{Exit, Phase};
+use crate::ports;
 use crate::scanner::Game;
 use crate::smart_launch::{launch_plan, Output};
 use crate::tracker::Stage;
@@ -46,7 +47,7 @@ pub struct Watch {
 pub type Watcher = Box<dyn Fn(Watch, Box<dyn Fn(Event) + Send>) -> Sender<Command> + Send + Sync>;
 
 pub trait PcHost: Send + Sync {
-    fn open(&self, url: &str) -> Result<()>;
+    fn open(&self, game: &Game, url: &str) -> Result<()>;
     fn cover(&self, phase: Phase, game: &str);
     fn exited(&self, exit: Exit);
     fn home(&self);
@@ -115,7 +116,7 @@ impl PcSession {
             });
         }
         self.host.cover(Phase::Starting, &game.id);
-        if let Err(e) = self.host.open(&plan.url) {
+        if let Err(e) = self.host.open(game, &plan.url) {
             self.finish(token, Some(e));
             return Ok(());
         }
@@ -167,8 +168,9 @@ impl PcSession {
                 self.finish(token, Some("Windows could not track this game. Check the launcher or try again.".into()));
             }
             Event::Closed(Ok(())) => {
-                let Some(started) = self.with(token, |c| c.started_at.is_some()) else { return };
-                self.finish(token, (!started).then(|| "No game window detected. Check the launcher and sign in.".into()));
+                let Some((started, port)) = self.with(token, |c| (c.started_at.is_some(), c.game.system == ports::SYSTEM)) else { return };
+                let hint = if port { "Start it once from Windows to see what it needs." } else { "Check the launcher and sign in." };
+                self.finish(token, (!started).then(|| format!("No game window detected. {hint}")));
             }
             Event::Game(pid) => {
                 self.with(token, |c| c.pid = Some(pid));
@@ -256,7 +258,7 @@ mod tests {
         url: Mutex<String>,
     }
     impl PcHost for Host {
-        fn open(&self, url: &str) -> Result<()> {
+        fn open(&self, _: &Game, url: &str) -> Result<()> {
             *self.url.lock() = url.into();
             if let Some(wait) = self.slow.lock().take() {
                 let _ = wait.recv();

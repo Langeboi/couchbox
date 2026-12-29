@@ -20,7 +20,7 @@ interface Props {
 type Row =
   | { kind: 'header'; label: string }
   | { kind: 'text'; id: string; label: string; value: string; secret?: boolean; placeholder?: string; save(v: string): Promise<void> | void }
-  | { kind: 'toggle'; id: string; label: string; value: boolean; hint?: string; save(v: boolean): void }
+  | { kind: 'toggle'; id: string; label: string; value: boolean; hint?: string; save(v: boolean): Promise<void> | void }
   | { kind: 'action'; id: string; label: string; hint?: string; step?(d: number): void; run(): Promise<void> | void }
   | { kind: 'info'; id: string; label: string; value: string; ok?: boolean };
 
@@ -56,6 +56,8 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
   const choose = (step: number) => saveCfg({ displayId: targets[(selected + step + targets.length) % targets.length] })
     .catch(() => toast('Could not switch displays. Check your connection.', 'error'));
 
+  const failed = (e: unknown) => toast(String((e as Error)?.message || e), 'error');
+
   const rows: Row[] = [
     { kind: 'header', label: 'Display' },
     { kind: 'action', id: 'output', label: 'Couchbox display', hint: label + '  ·  ' + size, step: choose, run: () => choose(1) },
@@ -65,6 +67,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
     { kind: 'header', label: 'Library' },
     { kind: 'text', id: 'steamRoot', label: 'Steam folder', value: cfg.steamRoot || '', placeholder: 'Automatic · folder containing Steam.exe', save: v => saveCfg({ steamRoot: v.trim() }) },
     { kind: 'text', id: 'romRoot', label: 'Games folder', value: cfg.romRoot, save: (v) => saveCfg({ romRoot: v }) },
+    { kind: 'text', id: 'portRoot', label: 'PC ports folder', value: cfg.portRoot || '', placeholder: 'Folder with ports that include a couchbox.json', save: (v) => saveCfg({ portRoot: v.trim() }) },
     { kind: 'text', id: 'emulatorRoot', label: 'Emulators folder', value: cfg.emulatorRoot, save: (v) => saveCfg({ emulatorRoot: v }) },
     {
       kind: 'action', id: 'rescan', label: 'Rescan games', hint: `${state.games.length} games found`,
@@ -143,8 +146,8 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
     else if (a === 'down') move(1);
     else if (a === 'confirm' || ((a === 'left' || a === 'right') && r.kind === 'toggle')) {
       if (r.kind === 'text') { setEditing(r.id); setTimeout(() => inputs.current[r.id]?.focus(), 0); }
-      else if (r.kind === 'toggle') { sound.confirm(); r.save(!r.value); }
-      else if (r.kind === 'action') { sound.confirm(); Promise.resolve(r.run()).catch((e) => toast(String(e?.message || e), 'error')); }
+      else if (r.kind === 'toggle') { sound.confirm(); Promise.resolve(r.save(!r.value)).catch(failed); }
+      else if (r.kind === 'action') { sound.confirm(); Promise.resolve(r.run()).catch(failed); }
     }
   });
 
@@ -167,7 +170,7 @@ export function Settings({ state, onState, onClose, toast, onOpenProfiles }: Pro
                   defaultValue={r.value}
                   placeholder={r.placeholder}
                   onFocus={() => { setFocus(i); setEditing(r.id); }}
-                  onBlur={(e) => { if (e.target.value !== r.value) r.save(e.target.value); setEditing(null); }}
+                  onBlur={(e) => { if (e.target.value !== r.value) Promise.resolve(r.save(e.target.value)).catch(failed); setEditing(null); }}
                   onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                 />
               )}

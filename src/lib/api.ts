@@ -49,7 +49,7 @@ function mockApi(): CouchboxApi {
     settings: i === 1 ? { scale: 3, favorite: true } : {},
   }));
   const state: AppState = {
-    config: { emulatorRoot: 'C:\\Emulators', romRoot: 'C:\\ROMs', emulators: {}, systems: {}, retroarchCores: '', igdb: { clientId: '', clientSecret: '' }, startOnLogin: true, quitComboMs: 1500, quickResume: true, quickResumeSlots: 3, separateSaves: true, askProfileOnStart: true, nas: { enabled: true, path: '\\\\nas\\games\\couchbox' }, overlay: { style: 'off', position: 'topLeft', size: 'medium', show: ['fps', 'gpu', 'cpu', 'ram'] }, gameSettings: {} },
+    config: { emulatorRoot: 'C:\\Emulators', romRoot: 'C:\\ROMs', portRoot: 'C:\\Ports', emulators: {}, systems: {}, retroarchCores: '', igdb: { clientId: '', clientSecret: '' }, startOnLogin: true, quitComboMs: 1500, quickResume: true, quickResumeSlots: 3, separateSaves: true, askProfileOnStart: true, nas: { enabled: true, path: '\\\\nas\\games\\couchbox' }, overlay: { style: 'off', position: 'topLeft', size: 'medium', show: ['fps', 'gpu', 'cpu', 'ram'] }, gameSettings: {} },
     systems: [
       ['steam', 'Steam', '#66c0f4', ''],
       ['ps1', 'PlayStation', '#7f8a99', 'duckstation'], ['ps2', 'PlayStation 2', '#2c3e8c', 'pcsx2'], ['ps3', 'PlayStation 3', '#1d1d1f', 'rpcs3'], ['psp', 'PSP', '#3a3f47', 'ppsspp'],

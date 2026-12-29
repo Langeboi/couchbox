@@ -14,6 +14,7 @@
 //! recreates a real folder where a junction should be, it is moved aside to
 //! save-backups instead of being overwritten.
 use crate::launcher::EmulatorStatus;
+use crate::ports::Port;
 use crate::store::Config;
 use crate::util::{env_dir, log, now_ms, Result};
 use serde_json::{json, Value};
@@ -256,6 +257,24 @@ impl SaveManager {
         }
     }
 
+    /// The same for a PC port. Unlike an emulator it doesn't start if this fails:
+    /// it would write into another profile's saves.
+    pub fn link_port(&self, port: &Port, profile: &str) -> Result<()> {
+        for (name, path) in &port.saves {
+            let dir = SaveDir { name: name.clone(), path: path.clone() };
+            self.link_dir(&port.save_key(), &dir, profile).map_err(|e| {
+                // Some drives (exFAT) can't hold a junction. Leave the saves where the game looks for them.
+                let store = self.store(profile, &port.save_key(), name);
+                if !exists(path) && store.is_dir() {
+                    let _ = copy_dir(&store, path);
+                }
+                log(format!("[saves] {} {}: {e}", port.id, path.display()));
+                format!("Could not switch {} to this profile's saves ({e}).", port.name)
+            })?;
+        }
+        Ok(())
+    }
+
     fn link_dir(&self, emulator: &str, d: &SaveDir, profile: &str) -> io::Result<()> {
         let store = self.store(profile, emulator, &d.name);
         if is_link(&d.path) {
@@ -302,21 +321,35 @@ impl SaveManager {
     pub fn unlink_all(&self, config: &Config, emulators: &[EmulatorStatus], profile: &str) {
         for e in emulators {
             let Some(exe) = &e.path else { continue };
-            for d in self.dirs(config, e.id, exe).iter().filter(|d| is_link(&d.path)) {
-                let store = self.store(profile, e.id, &d.name);
-                let restore = || -> io::Result<()> {
-                    remove_link(&d.path)?;
-                    if exists(&store) { copy_dir(&store, &d.path) } else { fs::create_dir_all(&d.path) }
-                };
-                if let Err(e) = restore() {
-                    log(format!("[saves] unlink {}: {e}", d.path.display()));
-                }
+            for d in self.dirs(config, e.id, exe) {
+                self.unlink_dir(e.id, &d.name, &d.path, profile);
             }
         }
     }
 
+    pub fn unlink_port(&self, port: &Port, profile: &str) {
+        for (name, path) in &port.saves {
+            self.unlink_dir(&port.save_key(), name, path, profile);
+        }
+    }
+
+    fn unlink_dir(&self, key: &str, name: &str, path: &Path, profile: &str) {
+        if !is_link(path) {
+            return;
+        }
+        let store = self.store(profile, key, name);
+        let restore = || -> io::Result<()> {
+            remove_link(path)?;
+            if exists(&store) { copy_dir(&store, path) } else { fs::create_dir_all(path) }
+        };
+        if let Err(e) = restore() {
+            log(format!("[saves] unlink {}: {e}", path.display()));
+        }
+    }
+
     /// For Settings: where each installed emulator's saves are and whether they're per profile.
-    pub fn status(&self, config: &Config, emulators: &[EmulatorStatus]) -> Value {
+    pub fn status(&self, config: &Config, emulators: &[EmulatorStatus], ports: &[Port]) -> Value {
+        let state = |path: &Path| if is_link(path) { "linked" } else if exists(path) { "shared" } else { "missing" };
         let mut out = Vec::new();
         for e in emulators {
             let Some(exe) = &e.path else { continue };
@@ -328,13 +361,14 @@ impl SaveManager {
                 let dirs: Vec<Value> = self
                     .dirs(config, e.id, exe)
                     .iter()
-                    .map(|d| {
-                        let state = if is_link(&d.path) { "linked" } else if exists(&d.path) { "shared" } else { "missing" };
-                        json!({ "name": d.name, "path": d.path, "state": state })
-                    })
+                    .map(|d| json!({ "name": d.name, "path": d.path, "state": state(&d.path) }))
                     .collect();
                 json!({ "id": e.id, "name": e.name, "supported": !dirs.is_empty(), "dirs": dirs })
             });
+        }
+        for p in ports {
+            let dirs: Vec<Value> = p.saves.iter().map(|(name, path)| json!({ "name": name, "path": path, "state": state(path) })).collect();
+            out.push(json!({ "id": p.save_key(), "name": p.name, "supported": !dirs.is_empty(), "dirs": dirs }));
         }
         Value::Array(out)
     }
@@ -374,11 +408,41 @@ mod tests {
         saves.link(&config, "pcsx2", &exe, "one"); // no change
 
         let emulators = [EmulatorStatus::test("pcsx2", &exe)];
-        assert_eq!(saves.status(&config, &emulators)[0]["dirs"][0]["state"], "linked");
+        assert_eq!(saves.status(&config, &emulators, &[])[0]["dirs"][0]["state"], "linked");
         saves.unlink_all(&config, &emulators, "one");
         assert!(!is_link(&cards));
         assert_eq!(fs::read_to_string(&card).unwrap(), "lange");
         assert_eq!(fs::read_to_string(saves.store("two", "pcsx2", "memcards").join("Mcd001.ps2")).unwrap(), "guest");
+    }
+
+    #[test]
+    fn a_ports_saves_follow_the_profile_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("EoN");
+        crate::ports::tests::install(&folder);
+        let port = Port::read(folder.to_str().unwrap()).unwrap();
+        let saves = SaveManager::new(&dir.path().join("data"));
+        let udata = folder.join("hdd/E/UDATA");
+        let state = || saves.status(&Config::default(), &[], &[port.clone()])[0]["dirs"][0]["state"].clone();
+
+        // Linked before the game ever ran: its hard disk doesn't exist yet.
+        assert_eq!(state(), "missing");
+        saves.link_port(&port, "one").unwrap();
+        assert_eq!(state(), "linked");
+        fs::create_dir_all(udata.join("45410042")).unwrap();
+        fs::write(udata.join("45410042/save"), "lange").unwrap();
+        assert!(dir.path().join("data/profiles/one/saves/port-eon/hdd-E-UDATA/45410042/save").is_file(), "the NAS syncs this folder");
+        saves.link_port(&port, "two").unwrap();
+        assert!(fs::read_dir(&udata).unwrap().next().is_none(), "the second profile starts fresh");
+        saves.link_port(&port, "one").unwrap();
+        saves.unlink_port(&port, "one");
+        assert_eq!(state(), "shared");
+        assert_eq!(fs::read_to_string(udata.join("45410042/save")).unwrap(), "lange");
+
+        // Something in the way is an error, not a silent mix-up.
+        fs::remove_dir_all(folder.join("hdd")).unwrap();
+        fs::write(folder.join("hdd"), "").unwrap();
+        assert!(saves.link_port(&port, "one").is_err());
     }
 
     #[test]

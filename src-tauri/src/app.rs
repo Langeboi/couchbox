@@ -7,6 +7,7 @@ use crate::metadata::{Http, Metadata};
 use crate::nas::{NasStatus, NasSync};
 use crate::overlay::{self, Overlay};
 use crate::pc_session::{Command, PcHost, PcSession, Watcher};
+use crate::ports::{self, Port};
 use crate::profiles::{PlayTime, Profiles};
 use crate::saves::SaveManager;
 use crate::scanner::{scan_library, system_folder, Game};
@@ -66,6 +67,11 @@ impl Data {
         self.library.data.games.iter().find(|g| g.id == id).cloned()
     }
 
+    /// The PC ports in the library that are still where they were found.
+    pub fn ports(&self) -> Vec<Port> {
+        self.library.data.games.iter().filter_map(Port::of).collect()
+    }
+
     /// Per-profile save folders are used when there's more than one profile, or saves sync to a NAS.
     pub fn managed_saves(&self) -> bool {
         let c = &self.config.data;
@@ -88,7 +94,9 @@ impl Data {
         let title = meta["title"].as_str().filter(|_| meta["found"] == true).unwrap_or(&g.name);
         view["title"] = title.into();
         view["cover"] = cached("cover").or_else(|| local(&g.local_art)).into();
-        view["hero"] = local(&g.local_hero).or_else(|| cached("hero")).into();
+        // A port's own pictures are there for when IGDB has none.
+        let (own, found) = (local(&g.local_hero), cached("hero"));
+        view["hero"] = if g.system == ports::SYSTEM { found.or(own) } else { own.or(found) }.into();
         view["logo"] = local(&g.local_logo).into();
         view["playtime"] = json!(playtime);
         view["settings"] = settings;
@@ -369,6 +377,7 @@ impl App {
         let pads = self.pads.lock().clone();
         let mut data = self.data.lock();
         let emulators = emulator_status(&data.config.data);
+        let ports = data.ports();
         let config = &data.config.data;
         let mut systems: Vec<Value> = SYSTEMS
             .iter()
@@ -384,7 +393,7 @@ impl App {
         }));
         let games = data.library.data.games.clone();
         let games: Vec<Value> = games.iter().map(|g| data.game_view(g)).collect();
-        let saves = data.managed_saves().then(|| self.saves.status(&data.config.data, &emulators));
+        let saves = data.managed_saves().then(|| self.saves.status(&data.config.data, &emulators, &ports));
         json!({
             "config": data.config.data,
             "activeDisplay": displays["activeDisplay"],
@@ -437,6 +446,7 @@ impl App {
             games.extend(stores::scan_stores(&locations));
             *self.locations.lock() = Some(locations);
         }
+        games.extend(ports::scan(config.text(&["portRoot"]).unwrap_or_default()));
         {
             let mut data = self.data.lock();
             let first = data.library.data.scanned_at.is_none();
@@ -516,8 +526,8 @@ impl App {
             data.config.data.igdb()
         };
         let Some(igdb) = igdb else { return Ok(()) };
-        // IGDB lists Windows as platform 6.
-        let platform = if game.pc { 6 } else { emulators::system(&game.system).map_or(0, |s| s.igdb) };
+        // IGDB lists Windows as platform 6. It knows most ports by the console they came from.
+        let platform = if let Some(port) = Port::of(game) { port.igdb } else if game.pc { 6 } else { emulators::system(&game.system).map_or(0, |s| s.igdb) };
         let meta = self.metadata.fetch(&game.id, &game.name, platform, &igdb)?;
         let mut data = self.data.lock();
         data.meta.data.insert(game.id.clone(), meta);
@@ -595,7 +605,7 @@ impl App {
             return failed(running);
         }
         let result = if game.pc {
-            self.pc().launch(&game, &profile, &config.game(&game.id))
+            self.port_saves(&game, &profile).and_then(|()| self.pc().launch(&game, &profile, &config.game(&game.id)))
         } else {
             self.launcher().launch(&config, &game, &profile)
         };
@@ -611,6 +621,21 @@ impl App {
                 failed(&e)
             }
         }
+    }
+
+    /// Before a port starts: put this profile's saves in place. Never while it
+    /// is open, because it was left running from Home and still uses them.
+    fn port_saves(&self, game: &Game, profile: &str) -> Result<()> {
+        match Port::of(game) {
+            Some(port) if self.data.lock().managed_saves() && !port.is_running() => self.saves.link_port(&port, profile),
+            _ => Ok(()),
+        }
+    }
+
+    /// A port that is open, played or left running from Home. Its saves must stay put.
+    pub fn open_port(&self) -> Option<String> {
+        let ports = self.data.lock().ports();
+        ports.into_iter().find(Port::is_running).map(|p| p.name)
     }
 
     fn record(self: &Arc<Self>, exit: Exit) {
@@ -747,14 +772,30 @@ impl App {
 
     pub fn link_saves(&self) {
         let emulators = self.emulators();
-        let (config, profile) = {
+        let (config, profile, ports) = {
             let data = self.data.lock();
             if !data.managed_saves() {
                 return;
             }
-            (data.config.data.clone(), data.profiles.active_id())
+            (data.config.data.clone(), data.profiles.active_id(), data.ports())
         };
         self.saves.link_all(&config, &emulators, &profile);
+        for port in ports.iter().filter(|p| !p.is_running()) {
+            let _ = self.saves.link_port(port, &profile); // Logged, and tried again when it starts.
+        }
+    }
+
+    /// Per-profile saves were turned off.
+    pub fn unlink_saves(&self) {
+        let emulators = self.emulators();
+        let (config, profile, ports) = {
+            let data = self.data.lock();
+            (data.config.data.clone(), data.profiles.active_id(), data.ports())
+        };
+        self.saves.unlink_all(&config, &emulators, &profile);
+        for port in &ports {
+            self.saves.unlink_port(port, &profile);
+        }
     }
 
     /// Syncs saves with the NAS, unless a game is being played right now (then later).
@@ -768,7 +809,7 @@ impl App {
             self.nas.turned_off();
             return self.nas.status();
         };
-        if self.playing() || self.guide.lock().as_ref().is_some_and(|g| g.game_id.is_some()) {
+        if self.playing() || self.guide.lock().as_ref().is_some_and(|g| g.game_id.is_some()) || self.open_port().is_some() {
             self.nas_pending.store(true, SeqCst);
             return self.nas.status();
         }
@@ -890,7 +931,11 @@ impl LauncherHost for Host {
 }
 
 impl PcHost for Host {
-    fn open(&self, url: &str) -> Result<()> {
+    fn open(&self, game: &Game, url: &str) -> Result<()> {
+        // A port left running from Home: go back to it instead of starting a second copy.
+        if Port::of(game).is_some_and(|p| p.is_running()) {
+            return Ok(());
+        }
         open(url)
     }
     fn cover(&self, phase: Phase, game: &str) {

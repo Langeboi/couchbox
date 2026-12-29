@@ -2,6 +2,7 @@
 use super::window::{self, bring_to_front, covers_monitor};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
+use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM, STILL_ACTIVE, WPARAM};
 use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Threading::*;
@@ -44,6 +45,24 @@ fn all() -> Vec<Entry> {
 
 pub fn is_running(exe: &str) -> bool {
     all().iter().any(|e| e.exe.eq_ignore_ascii_case(exe))
+}
+
+/// One of these programs is running from this folder. Other copies don't count.
+pub fn is_running_in(folder: &str, programs: &[String]) -> bool {
+    let root = crate::util::dir_key(folder);
+    let here = |pid| crate::util::dir_key(&image(pid)).rsplit_once('\\').is_some_and(|(dir, _)| dir == root);
+    all().iter().any(|e| programs.iter().any(|p| e.exe.eq_ignore_ascii_case(p)) && here(e.pid))
+}
+
+/// Full path of a process, or empty if Windows won't say.
+pub fn image(pid: u32) -> String {
+    let name = with(pid, PROCESS_QUERY_LIMITED_INFORMATION, |h| {
+        let mut buffer = [0u16; 4096];
+        let mut length = buffer.len() as u32;
+        let ok = unsafe { QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut length) }.is_ok();
+        if ok { super::text(&buffer) } else { String::new() }
+    });
+    name.unwrap_or_default()
 }
 
 fn created(pid: u32) -> Option<u64> {
@@ -213,6 +232,22 @@ mod tests {
         close(pid, Duration::from_secs(12));
         assert!(start.elapsed() < Duration::from_secs(11), "it closed on request, without force");
         assert!(child.wait().is_ok());
+    }
+
+    #[test]
+    fn a_port_is_running_only_from_its_own_folder() {
+        let (dir, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let exe = dir.path().join("CouchboxPort.exe");
+        std::fs::copy("C:\\Windows\\System32\\ping.exe", &exe).unwrap();
+        let programs = ["Other.exe".to_string(), "couchboxport.EXE".to_string()];
+        let running = |d: &tempfile::TempDir| is_running_in(d.path().to_str().unwrap(), &programs);
+        assert!(!running(&dir));
+        let mut child = Command::new(&exe).args(["-n", "60", "127.0.0.1"]).creation_flags(0x0800_0000).stdout(std::process::Stdio::null()).spawn().unwrap();
+        assert!(running(&dir));
+        assert!(!running(&other));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(!running(&dir));
     }
 
     #[test]

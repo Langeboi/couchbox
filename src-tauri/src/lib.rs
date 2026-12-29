@@ -15,6 +15,7 @@ mod nas;
 mod overlay;
 mod pc_session;
 mod pcsx2;
+mod ports;
 mod profiles;
 mod saves;
 mod scanner;

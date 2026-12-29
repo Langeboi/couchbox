@@ -71,6 +71,8 @@ pub fn default_config() -> Value {
         "emulatorRoot": "C:\\Emulators",
         // Where games live. One subfolder per system id (ps2, gc, snes, ...).
         "romRoot": "C:\\ROMs",
+        // Standalone PC ports, each in a folder with a couchbox.json (see ports.rs).
+        "portRoot": "C:\\Ports",
         // Optional overrides, keyed by emulator id: { path, args }
         "emulators": {},
         // Optional overrides, keyed by system id: { folder, emulator, core }
